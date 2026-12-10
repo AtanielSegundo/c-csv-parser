@@ -2,7 +2,7 @@
 
 AUTHORS      : Ataniel Segundo, Omar Khayyam Ravenhurst
 Last Updated : 02/12/2026
-Version      : 2.0.0
+Version      : 2.1.0
 
 CHANGELOG:
     * 1.0.1
@@ -34,7 +34,27 @@ CHANGELOG:
         - BREAKING: vec_automap(vec, T, it, expr) is now vec_automap_with(...)
         - BREAKING: vec_filter(dst, src, T, it, cond) now takes a predicate
           function (pred(value)); there is no _with variant yet
+    * 2.1.0
+        - OPTION SYSTEM ADDED:
+            Option(T) typedef auto-generated for every _DEFAULT_SUPPORTED_TYPES tag
+            Some_Type(T, v) builds an occupied option; Some(v) is a generic
+              constructor that dispatches via _Generic to the correct Some_##T
+            None(T) builds an empty option (value zero-initialized via (T){0})
+            option_is_some / option_is_none predicates
+            option_unwrap_or(opt, default)   -> value or fallback expression
+            option_unwrap_or_else(opt, fn)   -> value or computed fallback (Rust's unwrap_or_else shape)
+            option_expect(opt, msg, ...)     -> unwraps or panics with a formatted message
+            option_unwrap(opt)               -> shorthand for expect; panics on None,
+              reporting the stringified source name of the expression
+            option_map(opt, fn, U)           -> Option(T) -> Option(U), applying fn only
+              to Some values and passing None through unchanged
+        - VA_NARGS(...) variadic argument counter ADDED (0-62 args, GNU
+          ##__VA_ARGS__ comma-swallowing + descending-sequence technique);
+          intended as the foundation for TUPLE support in a future release
+        - _DBG_LOC now stringifies the debugged expression itself
+          (label shows both file:line and the source text of x)
 */
+
 
 #ifndef ABRA_UTILS_H
 #define ABRA_UTILS_H
@@ -97,6 +117,49 @@ typedef char path_t[256];
     #define _ABRA_UTILS_SYSTEM_TYPE_ 32
 #endif
 
+#define _DEFAULT_SUPPORTED_TYPES(X) \
+    X(i8)                \
+    X(i16)               \
+    X(i32)               \
+    X(i64)               \
+    X(u8)                \
+    X(u16)               \
+    X(u32)               \
+    X(u64)               \
+    X(f32)               \
+    X(f64)               \
+    X(usize)             \
+    X(isize)             \
+    X(cstr)              \
+    X(path_t)            \
+             
+
+//! MACRO SPECIFIC UTILITY FUNCTIONS
+
+#define _ABRA_CAT_2(a, b) a##b
+#define _ABRA_CAT(a, b) _ABRA_CAT_2(a, b)
+
+
+// ORIGINAL SOURCE: https://roy.ratcliffe.me/2026/05/09/variadic-argument-counting-in-c/
+#define VA_NARGS(...) _VA_NARGS(_0, ##__VA_ARGS__, _VA_RSEQ63())
+#define _VA_NARGS(...) _VA_ARG64(__VA_ARGS__)
+#define _VA_ARG64(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, \
+                  _15, _16, _17, _18, _19, _20, _21, _22, _23, _24, _25, _26,  \
+                  _27, _28, _29, _30, _31, _32, _33, _34, _35, _36, _37, _38,  \
+                  _39, _40, _41, _42, _43, _44, _45, _46, _47, _48, _49, _50,  \
+                  _51, _52, _53, _54, _55, _56, _57, _58, _59, _60, _61, _62,  \
+                  _63, _64, ...)                                             _64
+                  
+#define _VA_RSEQ63()                                                           \
+  62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44,  \
+      43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26,  \
+      25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, \
+      6, 5, 4, 3, 2, 1, 0
+
+#define _ABRA_REQUIRE_LVALUE(x) ((void)sizeof(&(x)))
+
+//? MACRO SPECIFIC UTILITY FUNCTIONS
+
 static inline int get_system_word_bit_size(void){
     return _ABRA_UTILS_SYSTEM_TYPE_;
 }
@@ -135,7 +198,19 @@ static inline void _abra_assert_fail(const char *file, int line, const char *con
 
 #define println(fmt,...) printf(fmt"\n",##__VA_ARGS__)
 #define fprintln(stream,fmt,...) fprintf(stream,fmt"\n",##__VA_ARGS__) 
-#define panic(fmt,...) do {fprintln(stderr,fmt,##__VA_ARGS__); exit(EXIT_FAILURE);} while(0)
+#define panic(fmt,...) _abra_panic_impl(__FILE__, __LINE__, fmt, ##__VA_ARGS__)
+
+// do {fprintln(stderr,fmt,##__VA_ARGS__); exit(EXIT_FAILURE);} while(0)
+
+static inline _abra_panic_impl(const char *file, int line, const char *msg, ...){
+    va_list ap;
+    va_start(ap, msg);
+        vsnprintf(_TODO_TEMP_BUF, _TODO_TEMP_BUF_SIZE, msg, ap);
+        fprintf(stderr, "PANIC[%s:%d]: %s\n", file, line, _TODO_TEMP_BUF);
+    va_end(ap);
+    abort();
+    return NULL;
+}
 
 static inline i64 long_files_safe_ftell(FILE* fp){
     #if defined(_WIN32)
@@ -182,6 +257,8 @@ static inline i64 get_file_size(const char *file_path){
         }                                                                              \
     } while (0)
 
+#define vec_last(vec)      ((vec)->items[(vec)->count - 1])
+
 #define vec_append(vec, item)                          \
     do {                                               \
         vec_reserve((vec), (vec)->count + 1);          \
@@ -198,19 +275,41 @@ static inline i64 get_file_size(const char *file_path){
         }                                                                              \
     } while (0)
 
+// Intervalo [start, end) com passo. Aceita passo negativo.
+// start, end e step são reavaliados a cada iteração: passe constantes
+// ou variáveis simples, nunca chamadas de função.
+#define vec_append_range_with_step(vec, start, end, step)                    \
+    do {                                                                     \
+        RUNTIME_ASSERT_EXPR((step) != 0);                                    \
+        for (i64 _ri = 0;                                                    \
+             ((step) > 0) ? ((start) + (step) * _ri < (end))                 \
+                          : ((start) + (step) * _ri > (end));                \
+             _ri++)                                                          \
+            vec_append((vec), (start) + (step) * _ri);                       \
+    } while (0)
+
+// Passo padrão = 1
+#define vec_append_range(vec, start, end)                                    \
+    vec_append_range_with_step((vec), (start), (end), 1)
+
+// Passo padrão = 1
+#define vec_append_range_inclusive(vec, start, end)                          \
+    vec_append_range_with_step((vec), (start), (end) + 1, 1)
+
 #define vec_free(v) do { free((v)->items); (v)->items = NULL; \
                          (v)->count = (v)->capacity = 0; } while (0)
 
-#define vec_type(T, Name) \
-    typedef struct { usize count; usize capacity; T *items; } Name
+#define Vec_Type(T) \
+    typedef struct { usize count; usize capacity; T *items; } Vec_##T
 
-#define vec_new(T, var) \
+#define Vec(T) _ABRA_CAT(Vec_, T)
+
+#define vec_new(var,T) \
     struct vec_##var { usize count; usize capacity; T *items; }; \
     struct vec_##var var = {0}
 
 #define vec_foreach(T, it, vec) for (T* it = (vec)->items; it < (vec)->items + (vec)->count; it++)
 
-#define vec_last(vec)      ((vec)->items[(vec)->count - 1])
 
 // Can be used as an lvalue; e.g : vec_get(&vec,i) = elem;
 static inline usize _abra_check_idx(usize i, usize count, const char *file, int line){
@@ -295,17 +394,83 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
         }                                                              \
     } while (0)
 
+// A Bunch Of Useful Vector Types
+
+#define Vec_Type_For_Defaults(tag) Vec_Type(tag);
+
+_DEFAULT_SUPPORTED_TYPES(Vec_Type_For_Defaults);
+
+//? VEC UTILS
+
+
+//! OPTION Utils
+
+#define Option(T) _ABRA_CAT(Option_, T)
+
+#define Option_Type(T) typedef struct { bool has_value; T value; } _ABRA_CAT(Option_, T); static inline Option(T) _ABRA_CAT(Some_, T)(T v){ return Some_Type(T, v); }
+
+#define Some_Type(T, v) ((Option(T)){ .has_value = true, .value = (v) })
+
+_DEFAULT_SUPPORTED_TYPES(Option_Type)
+
+typedef struct { bool has_value; i32 value; } Option__Bool;
+static inline Option(bool) Some_bool(bool v){ return (Option(bool)){ .has_value = true, .value = v }; }
+
+typedef struct { bool has_value; char value; } Option_char;
+static inline Option(char) Some_char(char v){ return (Option(char)){ .has_value = true, .value = v }; }
+
+typedef void* _genneric_aliasable_val_type;
+typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_type;
+
+#define Some(v) _Generic((v),\
+    bool:               Some_bool,\
+    char:               Some_char,\
+    short:              Some_i16,\
+    unsigned short:     Some_u16,\
+    int:                Some_i32,\
+    unsigned int:       Some_u32,\
+    long:               Some_i32,\
+    unsigned long:      Some_u32,\
+    long long:          Some_i64,\
+    unsigned long long: Some_u64,\
+    float:              Some_f32,\
+    double:             Some_f64,\
+    char *:             Some_cstr,\
+    const char *:       Some_cstr)(v)
+
+#define None(T) ((Option(T)){ .has_value = false, .value = (T){0} })
+
+#define option_is_none(opt) ((opt).has_value == false)
+#define option_is_some(opt) ((opt).has_value == true)
+
+// Like Rust it Panics if the Option is None
+#define option_unwrap_or(opt, default_val) \
+    (_ABRA_REQUIRE_LVALUE(opt), (opt).has_value ? (opt).value : (default_val))
+
+#define option_unwrap_or_else(opt, fn_call) \
+    option_unwrap_or((opt), (fn_call))
+
+#define option_expect(opt,msg,...) \
+    option_unwrap_or((opt),(panic(msg,##__VA_ARGS__), opt.value))
+
+#define option_unwrap(opt) \
+    option_expect(opt, "[PANIC] %s:%s:%d: option_unwrap(%s) is None", __FILE__, __func__, __LINE__, #opt)    
+
+// map transforms Option(T) to Option(U) applying fn: T -> U
+#define option_map(opt, fn, U) \
+    ((opt).has_value ? Some(fn((opt).value)) : None(U))
+
 //! DBG UTILS
 
 #define _DBG_STR2(x) #x
 #define _DBG_STR(x)  _DBG_STR2(x)
-#define _DBG_LOC(x)  __FILE__ ":" _DBG_STR(__LINE__) " " #x
+#define _DBG_LOC(x)  __FILE__ ":" _DBG_STR(__LINE__) " " _DBG_STR(x)
 
 // X(tag, type, format, cast)
 #define _DBG_TYPES(X) \
-    X(schar,   signed char,        "%d",   int)                \
-    X(uchar,   unsigned char,      "%u",   unsigned)           \
     X(short,   short,              "%d",   int)                \
+    X(schar, signed char,   "%d", int) \
+    X(uchar, unsigned char, "%u", unsigned) \
     X(ushort,  unsigned short,     "%u",   unsigned)           \
     X(int,     int,                "%d",   int)                \
     X(uint,    unsigned int,       "%u",   unsigned)           \
@@ -373,6 +538,15 @@ static inline void dbg_arr_bool_impl(const char *name, const bool *p, usize n) {
     printf("] (len=%zu)\n", n);
 }
 
+static inline void dbg_arr_char_impl(const char *name, const char *p, usize n) {
+    printf("%s = [", name); 
+        for (usize i = 0; i < n; i++) { 
+            if (i) printf(", "); 
+            printf("%c (%d)", p[i], (int)p[i]); 
+        } 
+        printf("] (len=%zu)\n", n); 
+}
+
 static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     const char *const *a = (const char *const *)p;
     printf("%s = [\n", name);
@@ -384,34 +558,36 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
             dbg_print_escaped(a[i]);
         }
         printf("\"\n");
-        // printf("  [%zu] \"%s\"\n", i, a[i] ? a[i] : "(null)");
     }
     printf("] (len=%zu)\n", n);
 }
 
+#define DBG_GENERIC_VEC_REGISTER(T) Vec(T): dbg_vec_##T##_impl,
+
 #define dbg(x) _Generic((x), \
-    bool:               dbg_bool_impl,    \
-    char:               dbg_char_impl,    \
-    unsigned char:      dbg_uchar_impl,   \
-    short:              dbg_short_impl,   \
-    unsigned short:     dbg_ushort_impl,  \
-    int:                dbg_int_impl,     \
-    unsigned int:       dbg_uint_impl,    \
-    long:               dbg_long_impl,    \
-    unsigned long:      dbg_ulong_impl,   \
-    long long:          dbg_llong_impl,   \
+    bool              : dbg_bool_impl,    \
+    signed char       : dbg_schar_impl,         \
+    unsigned char     : dbg_uchar_impl,         \
+    short             : dbg_short_impl,   \
+    unsigned short    : dbg_ushort_impl,  \
+    int               : dbg_int_impl,     \
+    unsigned int      : dbg_uint_impl,    \
+    long              : dbg_long_impl,    \
+    unsigned long     : dbg_ulong_impl,   \
+    long long         : dbg_llong_impl,   \
     unsigned long long: dbg_ullong_impl,  \
-    float:              dbg_f32_impl,     \
-    double:             dbg_f64_impl,     \
-    long double:        dbg_ldouble_impl, \
-    char *:             dbg_cstr_impl,    \
-    const char *:       dbg_cstr_impl,    \
-    default:            dbg_ptr_impl)(_DBG_LOC(x), (x))
+    float             : dbg_f32_impl,     \
+    double            : dbg_f64_impl,     \
+    long double       : dbg_ldouble_impl, \
+    char *            : dbg_cstr_impl,    \
+    const char *      : dbg_cstr_impl,    \
+    _DEFAULT_SUPPORTED_TYPES(DBG_GENERIC_VEC_REGISTER) \
+    default           : dbg_ptr_impl)(_DBG_LOC(x), (x))
 
 #define dbg_arr_named(label, p, n) _Generic((p)[0], \
     bool:               dbg_arr_bool_impl,    \
-    char:               dbg_arr_schar_impl,   \
-    unsigned char:      dbg_arr_uchar_impl,   \
+    i8:                 dbg_arr_schar_impl,     \
+    unsigned char:      dbg_arr_uchar_impl,        \
     short:              dbg_arr_short_impl,   \
     unsigned short:     dbg_arr_ushort_impl,  \
     int:                dbg_arr_int_impl,     \
@@ -429,5 +605,17 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
 #define dbg_arr_n(p, n)  dbg_arr_named(_DBG_LOC(p), (p), (n))
 #define dbg_arr(a)       dbg_arr_named(_DBG_LOC(a), (a), sizeof(a)/sizeof((a)[0]))
 #define dbg_vec(v)       dbg_arr_named(_DBG_LOC(v), (v).items, (v).count)
+
+//Special Vector Debugging Macros for convenience
+
+#define DBG_VEC_T_IMPL(T) \
+    static inline void dbg_vec_##T##_impl(const char *name, const Vec(T) v) { \
+        dbg_arr_named(name, v.items, v.count); \
+    }
+
+_DEFAULT_SUPPORTED_TYPES(DBG_VEC_T_IMPL)
+
+//? DBG UTILS
+
 
 #endif // ABRA_UTILS_H
