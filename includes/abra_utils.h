@@ -1,8 +1,7 @@
 /*
-
 AUTHORS      : Ataniel Segundo, Omar Khayyam Ravenhurst
-Last Updated : 02/12/2026
-Version      : 2.1.0
+Last Updated : 11/12/2026
+Version      : 2.3.1
 
 CHANGELOG:
     * 1.0.1
@@ -53,8 +52,24 @@ CHANGELOG:
           intended as the foundation for TUPLE support in a future release
         - _DBG_LOC now stringifies the debugged expression itself
           (label shows both file:line and the source text of x)
+    * 2.2.0
+        - TUPLE SYSTEM ADDED
+    * 2.3.0
+        - ENUMERATE / ZIP / UNZIP ADDED:
+            vec_enumerate(dst, src, T)          -> produces Enumerator(T)  (Vec of (index, value))
+            vec_zip(dst, a, b, A, B)            -> produces Zip(A, B)       (Vec of pairs)
+             
+            vec_enumerate_with / vec_zip_with   (expression-style variants)
+        - Convenience type aliases:
+            Enumerator(T)  ≡  Vec(Tuple(usize, T))
+            Zip(T, U)      ≡  Vec(Tuple(T, U))
+        - Pre-registered Tuple(usize, T) + Vec(Tuple(usize, T)) for every
+          type in _DEFAULT_SUPPORTED_TYPES (so Enumerator works out of the box)
+    * 2.3.1
+        - New For Each Blocks Added:
+            zip_foreach(T, U, ptr_to_zip, a_it, b_it)         
+            enumerator_foreach(T, ptr_to_enumerator, idx_it, val_it)
 */
-
 
 #ifndef ABRA_UTILS_H
 #define ABRA_UTILS_H
@@ -138,6 +153,8 @@ typedef char path_t[256];
 
 #define _ABRA_CAT_2(a, b) a##b
 #define _ABRA_CAT(a, b) _ABRA_CAT_2(a, b)
+
+#define _ABRA_EXPAND(expr) expr
 
 
 // ORIGINAL SOURCE: https://roy.ratcliffe.me/2026/05/09/variadic-argument-counting-in-c/
@@ -300,7 +317,7 @@ static inline i64 get_file_size(const char *file_path){
                          (v)->count = (v)->capacity = 0; } while (0)
 
 #define Vec_Type(T) \
-    typedef struct { usize count; usize capacity; T *items; } Vec_##T
+    typedef struct { usize count; usize capacity; T *items; } _ABRA_CAT(Vec_,T)
 
 #define Vec(T) _ABRA_CAT(Vec_, T)
 
@@ -460,6 +477,279 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
 #define option_map(opt, fn, U) \
     ((opt).has_value ? Some(fn((opt).value)) : None(U))
 
+//! TUPLE UTILS
+
+#define _Tuple_Salt(Tag,Salt) _ABRA_CAT(Tag,Salt)
+
+#define _Tuple_Type_Tag_2(A,B)                              _ABRA_CAT(_ABRA_CAT(_,A)     ,_ABRA_CAT(_,B))
+#define _Tuple_Type_Tag_3(A,B,C)                            _ABRA_CAT(_Tuple_Type_Tag_2(A,B)  ,_ABRA_CAT(_,C))
+#define _Tuple_Type_Tag_4(A,B,C,D)                          _ABRA_CAT(_Tuple_Type_Tag_3(A,B,C),_ABRA_CAT(_,D))
+#define _Tuple_Type_Tag_5(A,B,C,D,E)                        _ABRA_CAT(_Tuple_Type_Tag_4(A,B,C,D),_ABRA_CAT(_,E))
+#define _Tuple_Type_Tag_6(A,B,C,D,E,F)                      _ABRA_CAT(_Tuple_Type_Tag_5(A,B,C,D,E),_ABRA_CAT(_,F))
+#define _Tuple_Type_Tag_7(A,B,C,D,E,F,G)                    _ABRA_CAT(_Tuple_Type_Tag_6(A,B,C,D,E,F),_ABRA_CAT(_,G))
+#define _Tuple_Type_Tag_8(A,B,C,D,E,F,G,H)                  _ABRA_CAT(_Tuple_Type_Tag_7(A,B,C,D,E,F,G),_ABRA_CAT(_,H))
+#define _Tuple_Type_Tag_9(A,B,C,D,E,F,G,H,I)                _ABRA_CAT(_Tuple_Type_Tag_8(A,B,C,D,E,F,G,H),_ABRA_CAT(_,I))
+#define _Tuple_Type_Tag_10(A,B,C,D,E,F,G,H,I,J)             _ABRA_CAT(_Tuple_Type_Tag_9(A,B,C,D,E,F,G,H,I),_ABRA_CAT(_,J))
+#define _Tuple_Type_Tag_11(A,B,C,D,E,F,G,H,I,J,K)           _ABRA_CAT(_Tuple_Type_Tag_10(A,B,C,D,E,F,G,H,I,J),_ABRA_CAT(_,K))
+#define _Tuple_Type_Tag_12(A,B,C,D,E,F,G,H,I,J,K,L)         _ABRA_CAT(_Tuple_Type_Tag_11(A,B,C,D,E,F,G,H,I,J,K),_ABRA_CAT(_,L))
+#define _Tuple_Type_Tag_13(A,B,C,D,E,F,G,H,I,J,K,L,M)       _ABRA_CAT(_Tuple_Type_Tag_12(A,B,C,D,E,F,G,H,I,J,K,L),_ABRA_CAT(_,M))
+#define _Tuple_Type_Tag_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N)     _ABRA_CAT(_Tuple_Type_Tag_13(A,B,C,D,E,F,G,H,I,J,K,L,M),_ABRA_CAT(_,N))
+#define _Tuple_Type_Tag_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)   _ABRA_CAT(_Tuple_Type_Tag_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N),_ABRA_CAT(_,O))
+#define _Tuple_Type_Tag_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) _ABRA_CAT(_Tuple_Type_Tag_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O),_ABRA_CAT(_,P))
+
+#define _Tuple_2(A,B)                              _Tuple_Salt(_Tuple_Type_Tag_2(A,B),_Tuple_2)
+#define _Tuple_3(A,B,C)                            _Tuple_Salt(_Tuple_Type_Tag_3(A,B,C),_Tuple_3)
+#define _Tuple_4(A,B,C,D)                          _Tuple_Salt(_Tuple_Type_Tag_4(A,B,C,D),_Tuple_4)
+#define _Tuple_5(A,B,C,D,E)                        _Tuple_Salt(_Tuple_Type_Tag_5(A,B,C,D,E),_Tuple_5)
+#define _Tuple_6(A,B,C,D,E,F)                      _Tuple_Salt(_Tuple_Type_Tag_6(A,B,C,D,E,F),_Tuple_6)
+#define _Tuple_7(A,B,C,D,E,F,G)                    _Tuple_Salt(_Tuple_Type_Tag_7(A,B,C,D,E,F,G),_Tuple_7)
+#define _Tuple_8(A,B,C,D,E,F,G,H)                  _Tuple_Salt(_Tuple_Type_Tag_8(A,B,C,D,E,F,G,H),_Tuple_8)
+#define _Tuple_9(A,B,C,D,E,F,G,H,I)                _Tuple_Salt(_Tuple_Type_Tag_9(A,B,C,D,E,F,G,H,I),_Tuple_9)
+#define _Tuple_10(A,B,C,D,E,F,G,H,I,J)             _Tuple_Salt(_Tuple_Type_Tag_10(A,B,C,D,E,F,G,H,I,J),_Tuple_10)
+#define _Tuple_11(A,B,C,D,E,F,G,H,I,J,K)           _Tuple_Salt(_Tuple_Type_Tag_11(A,B,C,D,E,F,G,H,I,J,K),_Tuple_11)
+#define _Tuple_12(A,B,C,D,E,F,G,H,I,J,K,L)         _Tuple_Salt(_Tuple_Type_Tag_12(A,B,C,D,E,F,G,H,I,J,K,L),_Tuple_12)
+#define _Tuple_13(A,B,C,D,E,F,G,H,I,J,K,L,M)       _Tuple_Salt(_Tuple_Type_Tag_13(A,B,C,D,E,F,G,H,I,J,K,L,M),_Tuple_13)
+#define _Tuple_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N)     _Tuple_Salt(_Tuple_Type_Tag_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N),_Tuple_14)
+#define _Tuple_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)   _Tuple_Salt(_Tuple_Type_Tag_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O),_Tuple_15)
+#define _Tuple_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) _Tuple_Salt(_Tuple_Type_Tag_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P),_Tuple_16)
+
+// For Convenience The Number After _Tuple_Fields_<n> is actualy 2*(n_args) passed
+
+#define _Tuple_Fields_2(T_A,A)                                                      struct {T_A _0;} ; struct {T_A A;};
+#define _Tuple_Fields_4(T_A,A,T_B,B)                                                struct {T_A _0; T_B _1;}; struct {T_A A; T_B B;};
+#define _Tuple_Fields_6(T_A,A,T_B,B,T_C,C)                                          struct {T_A _0; T_B _1; T_C _2;}; struct {T_A A; T_B B; T_C C;};
+#define _Tuple_Fields_8(T_A,A,T_B,B,T_C,C,T_D,D)                                    struct {T_A _0; T_B _1; T_C _2; T_D _3;}; struct {T_A A; T_B B; T_C C; T_D D;};
+#define _Tuple_Fields_10(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E)                             struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E;};
+#define _Tuple_Fields_12(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F)                       struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F;};
+#define _Tuple_Fields_14(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G)                 struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G;};
+#define _Tuple_Fields_16(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H)           struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H;};
+#define _Tuple_Fields_18(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I)     struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I;};
+#define _Tuple_Fields_20(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J;};
+#define _Tuple_Fields_22(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K;};
+#define _Tuple_Fields_24(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K,T_L,L) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10; T_L _11;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K; T_L L;};
+#define _Tuple_Fields_26(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K,T_L,L,T_M,M) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10; T_L _11; T_M _12;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K; T_L L; T_M M;};
+#define _Tuple_Fields_28(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K,T_L,L,T_M,M,T_N,N) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10; T_L _11; T_M _12; T_N _13;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K; T_L L; T_M M; T_N N;};
+#define _Tuple_Fields_30(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K,T_L,L,T_M,M,T_N,N,T_O,O) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10; T_L _11; T_M _12; T_N _13; T_O _14;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K; T_L L; T_M M; T_N N; T_O O;};
+#define _Tuple_Fields_32(T_A,A,T_B,B,T_C,C,T_D,D,T_E,E,T_F,F,T_G,G,T_H,H,T_I,I,T_J,J,T_K,K,T_L,L,T_M,M,T_N,N,T_O,O,T_P,P) struct {T_A _0; T_B _1; T_C _2; T_D _3; T_E _4; T_F _5; T_G _6; T_H _7; T_I _8; T_J _9; T_K _10; T_L _11; T_M _12; T_N _13; T_O _14; T_P _15;}; struct {T_A A; T_B B; T_C C; T_D D; T_E E; T_F F; T_G G; T_H H; T_I I; T_J J; T_K K; T_L L; T_M M; T_N N; T_O O; T_P P;};
+
+#define _Tuple_Type_Taged_2(Tag,A,B)                              typedef struct _Tuple_2(A,B)                              {A _0; B _1;} Tag
+#define _Tuple_Type_Taged_3(Tag,A,B,C)                            typedef struct _Tuple_3(A,B,C)                            {A _0; B _1; C _2;} Tag
+#define _Tuple_Type_Taged_4(Tag,A,B,C,D)                          typedef struct _Tuple_4(A,B,C,D)                          {A _0; B _1; C _2; D _3;} Tag
+#define _Tuple_Type_Taged_5(Tag,A,B,C,D,E)                        typedef struct _Tuple_5(A,B,C,D,E)                        {A _0; B _1; C _2; D _3; E _4;} Tag
+#define _Tuple_Type_Taged_6(Tag,A,B,C,D,E,F)                      typedef struct _Tuple_6(A,B,C,D,E,F)                      {A _0; B _1; C _2; D _3; E _4; F _5;} Tag
+#define _Tuple_Type_Taged_7(Tag,A,B,C,D,E,F,G)                    typedef struct _Tuple_7(A,B,C,D,E,F,G)                    {A _0; B _1; C _2; D _3; E _4; F _5; G _6;} Tag
+#define _Tuple_Type_Taged_8(Tag,A,B,C,D,E,F,G,H)                  typedef struct _Tuple_8(A,B,C,D,E,F,G,H)                  {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7;} Tag
+#define _Tuple_Type_Taged_9(Tag,A,B,C,D,E,F,G,H,I)                typedef struct _Tuple_9(A,B,C,D,E,F,G,H,I)                {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8;} Tag
+#define _Tuple_Type_Taged_10(Tag,A,B,C,D,E,F,G,H,I,J)             typedef struct _Tuple_10(A,B,C,D,E,F,G,H,I,J)             {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9;} Tag
+#define _Tuple_Type_Taged_11(Tag,A,B,C,D,E,F,G,H,I,J,K)           typedef struct _Tuple_11(A,B,C,D,E,F,G,H,I,J,K)           {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10;} Tag
+#define _Tuple_Type_Taged_12(Tag,A,B,C,D,E,F,G,H,I,J,K,L)         typedef struct _Tuple_12(A,B,C,D,E,F,G,H,I,J,K,L)         {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10; L _11;} Tag
+#define _Tuple_Type_Taged_13(Tag,A,B,C,D,E,F,G,H,I,J,K,L,M)       typedef struct _Tuple_13(A,B,C,D,E,F,G,H,I,J,K,L,M)       {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10; L _11; M _12;} Tag
+#define _Tuple_Type_Taged_14(Tag,A,B,C,D,E,F,G,H,I,J,K,L,M,N)     typedef struct _Tuple_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N)     {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10; L _11; M _12; N _13;} Tag
+#define _Tuple_Type_Taged_15(Tag,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)   typedef struct _Tuple_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)   {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10; L _11; M _12; N _13; O _14;} Tag
+#define _Tuple_Type_Taged_16(Tag,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) typedef struct _Tuple_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) {A _0; B _1; C _2; D _3; E _4; F _5; G _6; H _7; I _8; J _9; K _10; L _11; M _12; N _13; O _14; P _15;} Tag
+
+#define _Tuple_Type_2(A,B)                              _Tuple_Type_Taged_2(_Tuple_2(A,B),A,B)
+#define _Tuple_Type_3(A,B,C)                            _Tuple_Type_Taged_3(_Tuple_3(A,B,C),A,B,C)
+#define _Tuple_Type_4(A,B,C,D)                          _Tuple_Type_Taged_4(_Tuple_4(A,B,C,D),A,B,C,D)
+#define _Tuple_Type_5(A,B,C,D,E)                        _Tuple_Type_Taged_5(_Tuple_5(A,B,C,D,E),A,B,C,D,E)
+#define _Tuple_Type_6(A,B,C,D,E,F)                      _Tuple_Type_Taged_6(_Tuple_6(A,B,C,D,E,F),A,B,C,D,E,F)
+#define _Tuple_Type_7(A,B,C,D,E,F,G)                    _Tuple_Type_Taged_7(_Tuple_7(A,B,C,D,E,F,G),A,B,C,D,E,F,G)
+#define _Tuple_Type_8(A,B,C,D,E,F,G,H)                  _Tuple_Type_Taged_8(_Tuple_8(A,B,C,D,E,F,G,H),A,B,C,D,E,F,G,H)
+#define _Tuple_Type_9(A,B,C,D,E,F,G,H,I)                _Tuple_Type_Taged_9(_Tuple_9(A,B,C,D,E,F,G,H,I),A,B,C,D,E,F,G,H,I)
+#define _Tuple_Type_10(A,B,C,D,E,F,G,H,I,J)             _Tuple_Type_Taged_10(_Tuple_10(A,B,C,D,E,F,G,H,I,J),A,B,C,D,E,F,G,H,I,J)
+#define _Tuple_Type_11(A,B,C,D,E,F,G,H,I,J,K)           _Tuple_Type_Taged_11(_Tuple_11(A,B,C,D,E,F,G,H,I,J,K),A,B,C,D,E,F,G,H,I,J,K)
+#define _Tuple_Type_12(A,B,C,D,E,F,G,H,I,J,K,L)         _Tuple_Type_Taged_12(_Tuple_12(A,B,C,D,E,F,G,H,I,J,K,L),A,B,C,D,E,F,G,H,I,J,K,L)
+#define _Tuple_Type_13(A,B,C,D,E,F,G,H,I,J,K,L,M)       _Tuple_Type_Taged_13(_Tuple_13(A,B,C,D,E,F,G,H,I,J,K,L,M),A,B,C,D,E,F,G,H,I,J,K,L,M)
+#define _Tuple_Type_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N)     _Tuple_Type_Taged_14(_Tuple_14(A,B,C,D,E,F,G,H,I,J,K,L,M,N),A,B,C,D,E,F,G,H,I,J,K,L,M,N)
+#define _Tuple_Type_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)   _Tuple_Type_Taged_15(_Tuple_15(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O),A,B,C,D,E,F,G,H,I,J,K,L,M,N,O)
+#define _Tuple_Type_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P) _Tuple_Type_Taged_16(_Tuple_16(A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P),A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P)
+
+#define _tuple_unpack_2(t, a, b)                                               a = (t)._0; b = (t)._1;
+#define _tuple_unpack_3(t, a, b, c)                                            _tuple_unpack_2(t, a, b) c = (t)._2;
+#define _tuple_unpack_4(t, a, b, c, d)                                         _tuple_unpack_3(t, a, b, c) d = (t)._3;
+#define _tuple_unpack_5(t, a, b, c, d, e)                                      _tuple_unpack_4(t, a, b, c, d) e = (t)._4;
+#define _tuple_unpack_6(t, a, b, c, d, e, f)                                   _tuple_unpack_5(t, a, b, c, d, e) f = (t)._5;
+#define _tuple_unpack_7(t, a, b, c, d, e, f, g)                                _tuple_unpack_6(t, a, b, c, d, e, f) g = (t)._6;
+#define _tuple_unpack_8(t, a, b, c, d, e, f, g, h)                             _tuple_unpack_7(t, a, b, c, d, e, f, g) h = (t)._7;
+#define _tuple_unpack_9(t, a, b, c, d, e, f, g, h, i)                          _tuple_unpack_8(t, a, b, c, d, e, f, g, h) i = (t)._8;
+#define _tuple_unpack_10(t, a, b, c, d, e, f, g, h, i, j)                      _tuple_unpack_9(t, a, b, c, d, e, f, g, h, i) j = (t)._9;
+#define _tuple_unpack_11(t, a, b, c, d, e, f, g, h, i, j, k)                   _tuple_unpack_10(t, a, b, c, d, e, f, g, h, i, j) k = (t)._10;
+#define _tuple_unpack_12(t, a, b, c, d, e, f, g, h, i, j, k, l)                _tuple_unpack_11(t, a, b, c, d, e, f, g, h, i, j, k) l = (t)._11;
+#define _tuple_unpack_13(t, a, b, c, d, e, f, g, h, i, j, k, l, m)             _tuple_unpack_12(t, a, b, c, d, e, f, g, h, i, j, k, l) m = (t)._12;
+#define _tuple_unpack_14(t, a, b, c, d, e, f, g, h, i, j, k, l, m, n)          _tuple_unpack_13(t, a, b, c, d, e, f, g, h, i, j, k, l, m) n = (t)._13;
+#define _tuple_unpack_15(t, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o)       _tuple_unpack_14(t, a, b, c, d, e, f, g, h, i, j, k, l, m, n) o = (t)._14;
+#define _tuple_unpack_16(t, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)    _tuple_unpack_15(t, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o) p = (t)._15;
+
+#define _Tuple_N_Cat(...) _ABRA_CAT(_Tuple_,VA_NARGS(__VA_ARGS__))
+#define _Tuple_Type_N_Cat(...) _ABRA_CAT(_Tuple_Type_,VA_NARGS(__VA_ARGS__))
+
+#define _Tuple_Fields_Half_N_Args(n) (n/2)
+#define _Tuple_Fields_N_Cat(...) _ABRA_CAT(_Tuple_Fields_,VA_NARGS(__VA_ARGS__))
+#define _Tuple_Type_Taged_N_Cat(...) _ABRA_CAT(Tuple_Type_Taged_,VA_NARGS(__VA_ARGS__))
+
+#define Tuple_Type_Taged(Tag, ...) typedef union Tag { _Tuple_Fields_N_Cat(__VA_ARGS__)(__VA_ARGS__) } Tag
+
+#define Tuple_Type(...) _Tuple_Type_N_Cat(__VA_ARGS__)(__VA_ARGS__)
+#define Tuple(...)      _Tuple_N_Cat(__VA_ARGS__)(__VA_ARGS__)
+
+#define tuple_unpack(T, e, ...) do { \
+    T _tuple_tmp = (e); \
+    _ABRA_CAT(_tuple_unpack_, VA_NARGS(__VA_ARGS__))(_tuple_tmp, __VA_ARGS__) \
+} while (0)
+
+#define tuple_make(T, ...) ((T){ __VA_ARGS__ })
+#define tuple_get(t,N) _ABRA_CAT(_ABRA_CAT((t),._),N)
+
+Tuple_Type(usize, i8);
+Tuple_Type(usize, i16);
+Tuple_Type(usize, i32);
+Tuple_Type(usize, i64);
+Tuple_Type(usize, u8);
+Tuple_Type(usize, u16);
+Tuple_Type(usize, u32);
+Tuple_Type(usize, u64);
+Tuple_Type(usize, f32);
+Tuple_Type(usize, f64);
+Tuple_Type(usize, usize);
+Tuple_Type(usize, isize);
+Tuple_Type(usize, cstr);
+Tuple_Type(usize, path_t);
+
+Vec_Type(Tuple(usize, i8));
+Vec_Type(Tuple(usize, i16));
+Vec_Type(Tuple(usize, i32));
+Vec_Type(Tuple(usize, i64));
+Vec_Type(Tuple(usize, u8));
+Vec_Type(Tuple(usize, u16));
+Vec_Type(Tuple(usize, u32));
+Vec_Type(Tuple(usize, u64));
+Vec_Type(Tuple(usize, f32));
+Vec_Type(Tuple(usize, f64));
+Vec_Type(Tuple(usize, usize));
+Vec_Type(Tuple(usize, isize));
+Vec_Type(Tuple(usize, cstr));
+Vec_Type(Tuple(usize, path_t));
+
+#define _dbg_tfield(e, idx) do {                   \
+    printf("_" #idx " = ");                        \
+    dbg_val((e)._##idx);                           \
+} while (0)
+
+#define  dbg_tuple_1(e) do { _dbg_tfield(e, 0); } while (0)
+#define  dbg_tuple_2(e) do { dbg_tuple_1(e);  printf(", "); _dbg_tfield(e, 1);  } while (0)
+#define  dbg_tuple_3(e) do { dbg_tuple_2(e);  printf(", "); _dbg_tfield(e, 2);  } while (0)
+#define  dbg_tuple_4(e) do { dbg_tuple_3(e);  printf(", "); _dbg_tfield(e, 3);  } while (0)
+#define  dbg_tuple_5(e) do { dbg_tuple_4(e);  printf(", "); _dbg_tfield(e, 4);  } while (0)
+#define  dbg_tuple_6(e) do { dbg_tuple_5(e);  printf(", "); _dbg_tfield(e, 5);  } while (0)
+#define  dbg_tuple_7(e) do { dbg_tuple_6(e);  printf(", "); _dbg_tfield(e, 6);  } while (0)
+#define  dbg_tuple_8(e) do { dbg_tuple_7(e);  printf(", "); _dbg_tfield(e, 7);  } while (0)
+#define  dbg_tuple_9(e) do { dbg_tuple_8(e);  printf(", "); _dbg_tfield(e, 8);  } while (0)
+#define dbg_tuple_10(e) do { dbg_tuple_9(e);  printf(", "); _dbg_tfield(e, 9);  } while (0)
+#define dbg_tuple_11(e) do { dbg_tuple_10(e); printf(", "); _dbg_tfield(e, 10); } while (0)
+#define dbg_tuple_12(e) do { dbg_tuple_11(e); printf(", "); _dbg_tfield(e, 11); } while (0)
+#define dbg_tuple_13(e) do { dbg_tuple_12(e); printf(", "); _dbg_tfield(e, 12); } while (0)
+#define dbg_tuple_14(e) do { dbg_tuple_13(e); printf(", "); _dbg_tfield(e, 13); } while (0)
+#define dbg_tuple_15(e) do { dbg_tuple_14(e); printf(", "); _dbg_tfield(e, 14); } while (0)
+#define dbg_tuple_16(e) do { dbg_tuple_15(e); printf(", "); _dbg_tfield(e, 15); } while (0)
+
+#define dbg_tuple(e, N) do {                                   \
+    printf("%s:%d %s = (", __FILE__, __LINE__, #e);            \
+    _ABRA_CAT(dbg_tuple_, N)(e);                               \
+    printf(")\n");                                             \
+} while (0)
+
+
+// dst receives Tuple(usize, T)
+// If dst == src the operation is illegal (different element type)
+#define vec_enumerate(dst, src, T)                                             \
+    do {                                                                       \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(src));       \
+        usize _n = (src)->count;                                               \
+        vec_reserve((dst), (dst)->count + _n);                                 \
+        for (usize _i = 0; _i < _n; _i++) {                                    \
+            (dst)->items[(dst)->count++] =                                     \
+                tuple_make(Tuple(usize, T), _i, (src)->items[_i]);             \
+        }                                                                      \
+    } while (0)
+
+// dst receives Tuple(A, B)
+#define vec_zip(dst, a, b, A, B)                                               \
+    do {                                                                       \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(a));         \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(b));         \
+        usize _n = (a)->count < (b)->count ? (a)->count : (b)->count;          \
+        vec_reserve((dst), (dst)->count + _n);                                 \
+        for (usize _i = 0; _i < _n; _i++) {                                    \
+            (dst)->items[(dst)->count++] =                                     \
+                tuple_make(Tuple(A, B), (a)->items[_i], (b)->items[_i]);       \
+        }                                                                      \
+    } while (0)
+
+#define vec_enumerate_with(dst, src, T, idx, it, expr)                         \
+    do {                                                                       \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(src));       \
+        usize _n = (src)->count;                                               \
+        vec_reserve((dst), (dst)->count + _n);                                 \
+        for (usize idx = 0; idx < _n; idx++) {                                 \
+            T *it = &(src)->items[idx];                                        \
+            (dst)->items[(dst)->count++] = (expr);                             \
+        }                                                                      \
+    } while (0)
+
+#define vec_zip_with(dst, a, b, A, B, it_a, it_b, expr)                        \
+    do {                                                                       \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(a));         \
+        RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(b));         \
+        usize _n = (a)->count < (b)->count ? (a)->count : (b)->count;          \
+        vec_reserve((dst), (dst)->count + _n);                                 \
+        for (usize _i = 0; _i < _n; _i++) {                                    \
+            A *it_a = &(a)->items[_i];                                         \
+            B *it_b = &(b)->items[_i];                                         \
+            (dst)->items[(dst)->count++] = (expr);                             \
+        }                                                                      \
+    } while (0)
+
+// src is Vec(Tuple(A, B))
+// Appends the first components to dst_a and the second components to dst_b
+#define vec_unzip(dst_a, dst_b, src, A, B)                                     \
+    do {                                                                       \
+        RUNTIME_ASSERT_EXPR((const void *)(dst_a) != (const void *)(src));     \
+        RUNTIME_ASSERT_EXPR((const void *)(dst_b) != (const void *)(src));     \
+        usize _n = (src)->count;                                               \
+        vec_reserve((dst_a), (dst_a)->count + _n);                             \
+        vec_reserve((dst_b), (dst_b)->count + _n);                             \
+        for (usize _i = 0; _i < _n; _i++) {                                    \
+            (dst_a)->items[(dst_a)->count++] = (src)->items[_i]._0;            \
+            (dst_b)->items[(dst_b)->count++] = (src)->items[_i]._1;            \
+        }                                                                      \
+    } while (0)
+
+#define Enumerator(T) Vec(Tuple(usize,_ABRA_EXPAND(T)))
+#define Zip(T,U) Vec(Tuple(_ABRA_EXPAND(T),_ABRA_EXPAND(U)))
+
+// Itera sobre um Zip(T, U) / Vec(Tuple(T, U))
+// Uso:
+//   vec_pair_foreach(T, U, a, b, zip) {
+//      *a e *b são os componentes do par atual
+//   }
+#define zip_foreach(T, U, ptr_to_zip, a_it, b_it)                                     \
+    for (Tuple(T, U) *_pair_it = (ptr_to_zip)->items,                                 \
+         *_pair_end = (ptr_to_zip)->items + (ptr_to_zip)->count;                             \
+         _pair_it < _pair_end;                                                 \
+         _pair_it++)                                                           \
+        for (T *a_it = &_pair_it->_0; a_it; a_it = NULL)                       \
+            for (U *b_it = &_pair_it->_1; b_it; b_it = NULL)
+
+// Itera sobre um Enumerator(T) / Vec(Tuple(usize, T))
+// Uso:
+//   enumerator_foreach(T, idx, val, enum_vec) {
+//       *idx é o índice (usize) e *val é o elemento (T)
+//   }
+#define enumerator_foreach(T, ptr_to_enumerator, idx_it, val_it)                        \
+    zip_foreach(usize, _ABRA_EXPAND(T), ptr_to_enumerator, idx_it, val_it)
+
+//? TUPLE UTILS
+
 //! DBG UTILS
 
 #define _DBG_STR2(x) #x
@@ -481,6 +771,13 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
     X(f32,     float,              "%f",   double)             \
     X(f64,     double,             "%f",   double)             \
     X(ldouble, long double,        "%Lf",  long double)
+
+// values
+
+#define _DBG_VALUES(tag, T, fmt, CAST) \
+    static inline void dbg_##tag##_val_impl(const char *name, T v) { \
+        printf(fmt ,(CAST)v);}
+_DBG_TYPES(_DBG_VALUES)
 
 // scalars
 #define _DBG_SCALAR(tag, T, fmt, CAST) \
@@ -516,9 +813,19 @@ static inline void dbg_print_escaped(const char *s){
 static inline void dbg_bool_impl(const char *name, bool v) {
     printf("%s = %s\n", name, v ? "true" : "false");
 }
+
+static inline void dbg_bool_val_impl(const char *name, bool v) {
+    printf("%s", v ? "true" : "false");
+}
+
 static inline void dbg_char_impl(const char *name, char v) {
     printf("%s = '%c' (%d)\n", name, v, (int)v);
 }
+
+static inline void dbg_char_val_impl(const char *name, char v) {
+    printf("'%c'(%d)", v, (int)v);
+}
+
 static inline void dbg_cstr_impl(const char *name, const char *v) {
     printf("%s = \"", name);
     if (v == NULL){
@@ -529,14 +836,28 @@ static inline void dbg_cstr_impl(const char *name, const char *v) {
     printf("\"\n");
 }
 
+static inline void dbg_cstr_val_impl(const char *name, const char *v) {
+    if (v == NULL){
+        printf("(null)");
+    } else {
+        dbg_print_escaped(v);
+    }
+}
+
 static inline void dbg_ptr_impl(const char *name, const void *v) {
     printf("%s = %p\n", name, v);
 }
+
+static inline void dbg_ptr_val_impl(const char *name, const void *v) {
+    printf("%p", v);
+}
+
 static inline void dbg_arr_bool_impl(const char *name, const bool *p, usize n) {
     printf("%s = [", name);
     for (usize i = 0; i < n; i++) printf(i ? ", %s" : "%s", p[i] ? "true" : "false");
     printf("] (len=%zu)\n", n);
 }
+
 
 static inline void dbg_arr_char_impl(const char *name, const char *p, usize n) {
     printf("%s = [", name); 
@@ -584,6 +905,26 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     _DEFAULT_SUPPORTED_TYPES(DBG_GENERIC_VEC_REGISTER) \
     default           : dbg_ptr_impl)(_DBG_LOC(x), (x))
 
+#define dbg_val(x) _Generic((x), \
+    bool              : dbg_bool_val_impl,    \
+    signed char       : dbg_schar_val_impl,         \
+    unsigned char     : dbg_uchar_val_impl,         \
+    short             : dbg_short_val_impl,   \
+    unsigned short    : dbg_ushort_val_impl,  \
+    int               : dbg_int_val_impl,     \
+    unsigned int      : dbg_uint_val_impl,    \
+    long              : dbg_long_val_impl,    \
+    unsigned long     : dbg_ulong_val_impl,   \
+    long long         : dbg_llong_val_impl,   \
+    unsigned long long: dbg_ullong_val_impl,  \
+    float             : dbg_f32_val_impl,     \
+    double            : dbg_f64_val_impl,     \
+    long double       : dbg_ldouble_val_impl, \
+    char *            : dbg_cstr_val_impl,    \
+    const char *      : dbg_cstr_val_impl,    \
+    _DEFAULT_SUPPORTED_TYPES(DBG_GENERIC_VEC_REGISTER) \
+    default           : dbg_ptr_val_impl)(NULL, (x))
+
 #define dbg_arr_named(label, p, n) _Generic((p)[0], \
     bool:               dbg_arr_bool_impl,    \
     i8:                 dbg_arr_schar_impl,     \
@@ -611,7 +952,7 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
 #define DBG_VEC_T_IMPL(T) \
     static inline void dbg_vec_##T##_impl(const char *name, const Vec(T) v) { \
         dbg_arr_named(name, v.items, v.count); \
-    }
+    };
 
 _DEFAULT_SUPPORTED_TYPES(DBG_VEC_T_IMPL)
 
