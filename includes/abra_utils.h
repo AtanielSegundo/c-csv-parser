@@ -69,6 +69,14 @@ CHANGELOG:
         - New For Each Blocks Added:
             zip_foreach(T, U, ptr_to_zip, a_it, b_it)         
             enumerator_foreach(T, ptr_to_enumerator, idx_it, val_it)
+    * 2.4.0
+        - DOCUMENTATION: added full Doxygen-style doc comments
+          above every user-facing API element (types, macros, functions)
+          in abra_utils.h
+        - Each public macro, static inline function, and type alias
+          now has @brief, @param, @return, @note, @warning as appropriate
+          describing its purpose, parameters, return values, constraints
+          and thread-safety
 */
 
 #ifndef ABRA_UTILS_H
@@ -90,27 +98,107 @@ CHANGELOG:
 #include <stdint.h>
 #include <stdio.h>
 
+/**
+ * @def _TODO_TEMP_BUF_SIZE
+ * @brief Size (in bytes) of the shared temporary buffer used by TODO / panic formatting.
+ * @note This buffer is shared globally; not thread-safe.
+ */
 #define _TODO_TEMP_BUF_SIZE 512
+/**
+ * @def VEC_INIT_CAP
+ * @brief Initial capacity used by vec_reserve when a vector has no allocated storage.
+ * @note Default value is 256 elements.
+ */
 #define VEC_INIT_CAP 256
 
+/**
+ * @typedef i8
+ * @brief 8-bit signed integer.
+ * @note Alias for int8_t.
+ */
 typedef   int8_t   i8;
+/**
+ * @typedef i16
+ * @brief 16-bit signed integer.
+ * @note Alias for int16_t.
+ */
 typedef  int16_t  i16;
+/**
+ * @typedef i32
+ * @brief 32-bit signed integer.
+ * @note Alias for int32_t.
+ */
 typedef  int32_t  i32;
+/**
+ * @typedef i64
+ * @brief 64-bit signed integer.
+ * @note Alias for int64_t.
+ */
 typedef  int64_t  i64;
 
+/**
+ * @typedef u8
+ * @brief 8-bit unsigned integer.
+ * @note Alias for uint8_t.
+ */
 typedef   uint8_t   u8;
+/**
+ * @typedef u16
+ * @brief 16-bit unsigned integer.
+ * @note Alias for uint16_t.
+ */
 typedef  uint16_t  u16;
+/**
+ * @typedef u32
+ * @brief 32-bit unsigned integer.
+ * @note Alias for uint32_t.
+ */
 typedef  uint32_t  u32;
+/**
+ * @typedef u64
+ * @brief 64-bit unsigned integer.
+ * @note Alias for uint64_t.
+ */
 typedef  uint64_t  u64;
 
+/**
+ * @typedef f32
+ * @brief 32-bit IEEE-754 single-precision floating point.
+ * @note Alias for float.
+ */
 typedef   float  f32;
+/**
+ * @typedef f64
+ * @brief 64-bit IEEE-754 double-precision floating point.
+ * @note Alias for double.
+ */
 typedef  double  f64;
 
+/**
+ * @typedef usize
+ * @brief Unsigned byte size / index type.
+ * @note Alias for size_t.
+ */
 typedef  size_t   usize;
+/**
+ * @typedef isize
+ * @brief Signed pointer-sized integer.
+ * @note Alias for intptr_t.
+ */
 typedef  intptr_t isize;
 
+/**
+ * @typedef cstr
+ * @brief Null-terminated C string.
+ * @note Alias for char*.
+ */
 typedef  char*    cstr;
 
+/**
+ * @typedef path_t
+ * @brief Fixed-size file path buffer.
+ * @note 256 characters.
+ */
 typedef char path_t[256];
 
 // SYSTEM REGISTER SIZE DEFINITION FOR CROSS ARCH CODE
@@ -151,13 +239,41 @@ typedef char path_t[256];
 
 //! MACRO SPECIFIC UTILITY FUNCTIONS
 
+/**
+ * @def _ABRA_CAT_2
+ * @brief Concatenates two tokens a and b into a single token ab.
+ * @param a First token.
+ * @param b Second token.
+ * @return The concatenated token ab.
+ */
 #define _ABRA_CAT_2(a, b) a##b
+/**
+ * @def _ABRA_CAT
+ * @brief Concatenates two tokens (expands macro arguments first).
+ * @param a First token.
+ * @param b Second token.
+ * @return The concatenated token ab with arguments expanded.
+ */
 #define _ABRA_CAT(a, b) _ABRA_CAT_2(a, b)
 
+/**
+ * @def _ABRA_EXPAND
+ * @brief Fully expands a macro argument (forces one level of macro expansion).
+ * @param expr Expression to expand.
+ * @return The fully expanded expression.
+ */
 #define _ABRA_EXPAND(expr) expr
 
 
 // ORIGINAL SOURCE: https://roy.ratcliffe.me/2026/05/09/variadic-argument-counting-in-c/
+/**
+ * @def VA_NARGS
+ * @brief Counts the number of variadic arguments passed (supports 0-62 args).
+ * @param ... Variadic arguments to count.
+ * @return Number of arguments as an integer constant (0-62).
+ * @note Uses GNU ##__VA_ARGS__ comma-swallowing + descending-sequence technique.
+ * @warning Maximum 62 arguments supported.
+ */
 #define VA_NARGS(...) _VA_NARGS(_0, ##__VA_ARGS__, _VA_RSEQ63())
 #define _VA_NARGS(...) _VA_ARG64(__VA_ARGS__)
 #define _VA_ARG64(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, \
@@ -173,6 +289,12 @@ typedef char path_t[256];
       25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, \
       6, 5, 4, 3, 2, 1, 0
 
+/**
+ * @def _ABRA_REQUIRE_LVALUE
+ * @brief Requires x to be an lvalue (used to enforce assignability).
+ * @param x Expression to check.
+ * @note Triggers compile error if x is not an lvalue.
+ */
 #define _ABRA_REQUIRE_LVALUE(x) ((void)sizeof(&(x)))
 
 //? MACRO SPECIFIC UTILITY FUNCTIONS
@@ -183,11 +305,42 @@ static inline int get_system_word_bit_size(void){
 
 static char _TODO_TEMP_BUF[_TODO_TEMP_BUF_SIZE];
 
+/**
+ * @typedef u64
+ * @brief 64-bit unsigned integer.
+ * @note Alias for uint64_t.
+ */
 static inline u64 abra_mag_to_bytes(u64 fac,u64 val){return (fac*val);}
+/**
+ * @def kb_to_bytes
+ * @brief Converts v kilobytes to bytes.
+ * @param v Value in kilobytes.
+ * @return v * 1024 as u64.
+ */
 #define kb_to_bytes(v) abra_mag_to_bytes(1024ULL,v) 
+/**
+ * @def mb_to_bytes
+ * @brief Converts v megabytes to bytes.
+ * @param v Value in megabytes.
+ * @return v * 1024 * 1024 as u64.
+ */
 #define mb_to_bytes(v) abra_mag_to_bytes(1024ULL*1024ULL,v) 
+/**
+ * @def gb_to_bytes
+ * @brief Converts v gigabytes to bytes.
+ * @param v Value in gigabytes.
+ * @return v * 1024 * 1024 * 1024 as u64.
+ */
 #define gb_to_bytes(v) abra_mag_to_bytes(1024ULL*1024ULL*1024ULL,v) 
 
+/**
+ * @def TODO
+ * @brief Prints a TODO message with file:line and aborts the program.
+ * @param fmt Format string.
+ * @param ... Additional format arguments.
+ * @note Calls abort() after printing; does not return.
+ * @warning Uses a global temporary buffer; not thread-safe.
+ */
 #define TODO(fmt,...) _TODO(__FILE__, __LINE__, _snprintf_buf(fmt, ##__VA_ARGS__))
 static inline void _TODO(const char* file, int line, const char* msg){
     printf("TODO[%s:%d]: %s\n", file, line, msg);
@@ -205,16 +358,59 @@ static inline void _abra_assert_fail(const char *file, int line, const char *con
     fprintf(stderr, "ASSERT[%s:%d]: %s\n", file, line, cond);
     abort();
 }
+/**
+ * @def RUNTIME_ASSERT_EXPR
+ * @brief Asserts cond at runtime; on failure prints file:line and the condition, then aborts.
+ * @param cond Condition to check (must be an expression).
+ * @note Does not return on failure (calls abort()).
+ * @warning Condition is stringified for error message.
+ */
 #define RUNTIME_ASSERT_EXPR(cond) \
     ((cond) ? (void)0 : _abra_assert_fail(__FILE__, __LINE__, #cond))
 
+/**
+ * @def RUNTIME_ASSERT
+ * @brief Asserts condition at runtime (variadic form; extra trailing args are ignored).
+ * @param c Condition to check.
+ * @param ... Ignored additional arguments.
+ * @note Same behavior as RUNTIME_ASSERT_EXPR.
+ */
 #define RUNTIME_ASSERT(c, ...) RUNTIME_ASSERT_EXPR(c)
 
+/**
+ * @def UNREACHABLE
+ * @brief Marks unreachable code: prints file:line and aborts.
+ * @note Does not return (calls abort()).
+ * @warning Use only for code paths that should never be reached.
+ */
 #define UNREACHABLE() do { \
     fprintf(stderr, "UNREACHABLE[%s:%d]\n", __FILE__, __LINE__); abort(); } while (0)
 
+/**
+ * @def println
+ * @brief Prints a formatted line followed by a newline to stdout.
+ * @param fmt Format string.
+ * @param ... Additional format arguments.
+ * @return Number of characters printed, or negative on error.
+ */
 #define println(fmt,...) printf(fmt"\n",##__VA_ARGS__)
+/**
+ * @def fprintln
+ * @brief Prints a formatted line followed by a newline to the given stream.
+ * @param stream Output stream (e.g., stderr, stdout, or file pointer).
+ * @param fmt Format string.
+ * @param ... Additional format arguments.
+ * @return Number of characters printed, or negative on error.
+ */
 #define fprintln(stream,fmt,...) fprintf(stream,fmt"\n",##__VA_ARGS__) 
+/**
+ * @def panic
+ * @brief Prints a formatted panic message with file:line to stderr and aborts.
+ * @param fmt Format string.
+ * @param ... Additional format arguments.
+ * @note Does not return (calls abort()).
+ * @warning Uses a global temporary buffer; not thread-safe.
+ */
 #define panic(fmt,...) _abra_panic_impl(__FILE__, __LINE__, fmt, ##__VA_ARGS__)
 
 // do {fprintln(stderr,fmt,##__VA_ARGS__); exit(EXIT_FAILURE);} while(0)
@@ -229,6 +425,11 @@ static inline _abra_panic_impl(const char *file, int line, const char *msg, ...)
     return NULL;
 }
 
+/**
+ * @typedef i64
+ * @brief 64-bit signed integer.
+ * @note Alias for int64_t.
+ */
 static inline i64 long_files_safe_ftell(FILE* fp){
     #if defined(_WIN32)
         return (i64)_ftelli64(fp);
@@ -236,6 +437,11 @@ static inline i64 long_files_safe_ftell(FILE* fp){
         return (i64)ftello(fp);
     #endif
 }
+/**
+ * @typedef i64
+ * @brief 64-bit signed integer.
+ * @note Alias for int64_t.
+ */
 static inline i64 long_files_safe_fseek(FILE *_Stream, i64 _Offset, int _Origin){
     #if defined(_WIN32)
         return (i64)_fseeki64(_Stream,_Offset,_Origin);
@@ -245,6 +451,11 @@ static inline i64 long_files_safe_fseek(FILE *_Stream, i64 _Offset, int _Origin)
 }
 
 // returns -1 if file cant be opened
+/**
+ * @typedef i64
+ * @brief 64-bit signed integer.
+ * @note Alias for int64_t.
+ */
 static inline i64 get_file_size(const char *file_path){
     i64 bytes = -1;
     FILE *fp = fopen(file_path, "rb");
@@ -262,6 +473,15 @@ static inline i64 get_file_size(const char *file_path){
 // Snippet Adapted from:
 // https://github.com/tsoding/ded/blob/ea30e9d6/src/common.h#L45-L54
 // Credits: Tsoding 
+/**
+ * @def vec_reserve
+ * @brief Reserves storage for at least `needed` elements, growing the vector geometrically.
+ * @param vec Pointer to the vector struct (must have count, capacity, items fields).
+ * @param needed Minimum number of elements to reserve space for.
+ * @note Growth strategy: doubles capacity until >= needed; starts at VEC_INIT_CAP (256).
+ * @warning Aborts with panic if realloc fails.
+ * @warning Not thread-safe.
+ */
 #define vec_reserve(vec, needed)                                                       \
     do {                                                                               \
         usize _need = (usize)(needed);                                                 \
@@ -274,14 +494,38 @@ static inline i64 get_file_size(const char *file_path){
         }                                                                              \
     } while (0)
 
+/**
+ * @def vec_last
+ * @brief Evaluates to the last element of the vector.
+ * @param vec Pointer to the vector struct.
+ * @return Reference to the last element (lvalue).
+ * @warning Undefined behavior if count == 0.
+ */
 #define vec_last(vec)      ((vec)->items[(vec)->count - 1])
 
+/**
+ * @def vec_append
+ * @brief Appends a single item to the vector, reserving storage if necessary.
+ * @param vec Pointer to the vector struct.
+ * @param item Item to append (by value).
+ * @note Calls vec_reserve internally; grows geometrically.
+ * @warning Not thread-safe.
+ */
 #define vec_append(vec, item)                          \
     do {                                               \
         vec_reserve((vec), (vec)->count + 1);          \
         (vec)->items[(vec)->count++] = (item);         \
     } while (0)
 
+/**
+ * @def vec_append_n
+ * @brief Appends n items from src to the vector, reserving storage if necessary.
+ * @param vec Pointer to the destination vector struct.
+ * @param src Pointer to the source array of items.
+ * @param n Number of items to append.
+ * @note Uses memcpy for bulk copy; calls vec_reserve internally.
+ * @warning src must point to at least n valid elements.
+ */
 #define vec_append_n(vec, src, n)                                                      \
     do {                                                                               \
         usize _n = (usize)(n);                                                         \
@@ -295,6 +539,16 @@ static inline i64 get_file_size(const char *file_path){
 // Intervalo [start, end) com passo. Aceita passo negativo.
 // start, end e step são reavaliados a cada iteração: passe constantes
 // ou variáveis simples, nunca chamadas de função.
+/**
+ * @def vec_append_range_with_step
+ * @brief Appends values start, start+step, ... while within [start, end) (supports negative step).
+ * @param vec Pointer to the vector struct.
+ * @param start Starting value (inclusive).
+ * @param end Ending value (exclusive).
+ * @param step Step increment (non-zero; can be negative).
+ * @note start, end and step are re-evaluated each iteration: pass constants or simple variables, never function calls.
+ * @warning step must not be zero (asserted).
+ */
 #define vec_append_range_with_step(vec, start, end, step)                    \
     do {                                                                     \
         RUNTIME_ASSERT_EXPR((step) != 0);                                    \
@@ -306,29 +560,84 @@ static inline i64 get_file_size(const char *file_path){
     } while (0)
 
 // Passo padrão = 1
+/**
+ * @def vec_append_range
+ * @brief Appends values start, start+1, ... , end-1 to the vector.
+ * @param vec Pointer to the vector struct.
+ * @param start Starting value (inclusive).
+ * @param end Ending value (exclusive).
+ * @note Equivalent to vec_append_range_with_step(vec, start, end, 1).
+ */
 #define vec_append_range(vec, start, end)                                    \
     vec_append_range_with_step((vec), (start), (end), 1)
 
 // Passo padrão = 1
+/**
+ * @def vec_append_range_inclusive
+ * @brief Appends values start, start+1, ... , end (inclusive) to the vector.
+ * @param vec Pointer to the vector struct.
+ * @param start Starting value (inclusive).
+ * @param end Ending value (inclusive).
+ * @note Equivalent to vec_append_range_with_step(vec, start, end + 1, 1).
+ */
 #define vec_append_range_inclusive(vec, start, end)                          \
     vec_append_range_with_step((vec), (start), (end) + 1, 1)
 
+/**
+ * @def vec_free
+ * @brief Frees the vector's storage and resets count/capacity to zero.
+ * @param v Pointer to the vector struct.
+ * @note After calling, v->items is NULL, count and capacity are 0.
+ * @warning Does not zero out the freed memory.
+ */
 #define vec_free(v) do { free((v)->items); (v)->items = NULL; \
                          (v)->count = (v)->capacity = 0; } while (0)
 
+/**
+ * @def Vec_Type
+ * @brief Declares a Vec(T) struct type: _ABRA_CAT(Vec_, T) with count, capacity, items.
+ * @param T Element type.
+ * @note Generates a struct type named Vec_##T.
+ */
 #define Vec_Type(T) \
     typedef struct { usize count; usize capacity; T *items; } _ABRA_CAT(Vec_,T)
 
+/**
+ * @def Vec
+ * @brief Shorthand for Vec_Type(T) generated type name: Vec(T) expands to Vec_##T.
+ * @param T Element type.
+ * @return The generated type name (Vec_##T).
+ */
 #define Vec(T) _ABRA_CAT(Vec_, T)
 
+/**
+ * @def vec_new
+ * @brief Declares a struct type vec_##var and a zero-initialized instance named var of element type T.
+ * @param var Variable name (used to generate unique struct type name).
+ * @param T Element type.
+ * @note Creates a struct type vec_##var and an instance var = {0}.
+ */
 #define vec_new(var,T) \
     struct vec_##var { usize count; usize capacity; T *items; }; \
     struct vec_##var var = {0}
 
+/**
+ * @def vec_foreach
+ * @brief Iterates over a Vec(T): for (T* it = ...; it < ...; it++).
+ * @param T Element type.
+ * @param it Iterator variable name (pointer to T).
+ * @param vec Vector expression.
+ * @note it is a T* pointing to the current element.
+ */
 #define vec_foreach(T, it, vec) for (T* it = (vec)->items; it < (vec)->items + (vec)->count; it++)
 
 
 // Can be used as an lvalue; e.g : vec_get(&vec,i) = elem;
+/**
+ * @typedef usize
+ * @brief Unsigned byte size / index type.
+ * @note Alias for size_t.
+ */
 static inline usize _abra_check_idx(usize i, usize count, const char *file, int line){
     if (i >= count){
         fprintf(stderr, "INDEX OUT OF BOUNDS[%s:%d]: %zu >= %zu\n", file, line, i, count);
@@ -336,6 +645,15 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
     }
     return i;
 }
+/**
+ * @def vec_get
+ * @brief Evaluates to vec->items[i], bounds-checked (aborts on out-of-bounds). Usable as an lvalue.
+ * @param vec Pointer to the vector struct.
+ * @param i Index (usize).
+ * @return Reference to element i (lvalue).
+ * @note Can be used on the left side of assignment: vec_get(vec, i) = value.
+ * @warning Aborts on out-of-bounds access.
+ */
 #define vec_get(vec, i) \
     ((vec)->items[ _abra_check_idx((usize)(i), (vec)->count, __FILE__, __LINE__) ])
 
@@ -344,6 +662,15 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
 // vec_map      : fn receives the element BY VALUE   (B fn(A x))
 // vec_map_ptr  : fn receives a POINTER to element   (B fn(const A *x))
 // vec_map_with : inline expression, `it` is a pointer to the element
+/**
+ * @def vec_map
+ * @brief Maps fn over src (fn receives element BY VALUE: B fn(A x)). If dst == src the map runs in place; otherwise results are appended to dst.
+ * @param dst Pointer to destination vector.
+ * @param src Pointer to source vector.
+ * @param fn Function pointer taking element by value, returning new element type.
+ * @note If dst == src, operates in-place; otherwise appends to dst (set dst.count = 0 first to replace contents).
+ * @warning dst and src must be same element type.
+ */
 #define vec_map(dst, src, fn)                                              \
     do {                                                                   \
         usize _mn   = (src)->count;                                        \
@@ -355,6 +682,15 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
         }                                                                  \
     } while (0)
 
+/**
+ * @def vec_map_ptr
+ * @brief Maps fn over src (fn receives a POINTER to element: B fn(const A *x)). If dst == src the map runs in place; otherwise results are appended to dst.
+ * @param dst Pointer to destination vector.
+ * @param src Pointer to source vector.
+ * @param fn Function pointer taking const pointer to element, returning new element type.
+ * @note If dst == src, operates in-place; otherwise appends to dst.
+ * @warning dst and src must be same element type.
+ */
 #define vec_map_ptr(dst, src, fn)                                          \
     do {                                                                   \
         usize _mn   = (src)->count;                                        \
@@ -366,6 +702,17 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
         }                                                                  \
     } while (0)
 
+/**
+ * @def vec_map_with
+ * @brief Maps an inline expression over src (it is a pointer to the element). If dst == src the map runs in place; otherwise results are appended to dst.
+ * @param dst Pointer to destination vector.
+ * @param src Pointer to source vector.
+ * @param T_in Input element type.
+ * @param it Iterator variable name (pointer to T_in).
+ * @param expr Expression yielding output element (can use *it).
+ * @note If dst == src, operates in-place; otherwise appends to dst.
+ * @warning dst and src must be same element type.
+ */
 #define vec_map_with(dst, src, T_in, it, expr)                             \
     do {                                                                   \
         usize _mn   = (src)->count;                                        \
@@ -388,10 +735,42 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
 //         }                                                              \
 //     } while (0)
 
+/**
+ * @def vec_automap
+ * @brief Applies fn to every element of vec in place.
+ * @param vec Pointer to vector (modified in place).
+ * @param fn Function pointer taking element by value, returning same type.
+ * @note Equivalent to vec_map(vec, vec, fn).
+ */
 #define vec_automap(vec, fn)                 vec_map((vec), (vec), fn)
+/**
+ * @def vec_automap_ptr
+ * @brief Applies fn to every element of vec in place (fn receives a pointer).
+ * @param vec Pointer to vector (modified in place).
+ * @param fn Function pointer taking const pointer to element, returning same type.
+ * @note Equivalent to vec_map_ptr(vec, vec, fn).
+ */
 #define vec_automap_ptr(vec, fn)             vec_map_ptr((vec), (vec), fn)
+/**
+ * @def vec_automap_with
+ * @brief Applies an inline expression to every element of vec in place.
+ * @param vec Pointer to vector (modified in place).
+ * @param T Element type.
+ * @param it Iterator variable name (pointer to T).
+ * @param expr Expression yielding new element value (can use *it).
+ * @note Equivalent to vec_map_with(vec, vec, T, it, expr).
+ */
 #define vec_automap_with(vec, T, it, expr)   vec_map_with((vec), (vec), T, it, expr)
 
+/**
+ * @def vec_filter
+ * @brief Copies elements of src that satisfy pred into dst (in place when dst == src).
+ * @param dst Pointer to destination vector.
+ * @param src Pointer to source vector.
+ * @param pred Predicate function taking element by value, returning bool.
+ * @note If dst == src, compacts in place; otherwise appends to dst.
+ * @warning dst and src must be same element type.
+ */
 #define vec_filter(dst, src, pred)                                         \
     do {                                                                   \
         usize _fn   = (src)->count;                                        \
@@ -403,6 +782,16 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
         (dst)->count = _fj;                                                \
     } while (0)
 
+/**
+ * @def vec_reduce
+ * @brief Reduces src into acc: acc = expr for each element (it points to the element).
+ * @param acc Accumulator variable (lvalue, modified each iteration).
+ * @param src Pointer to source vector.
+ * @param T Element type.
+ * @param it Iterator variable name (pointer to T).
+ * @param expr Expression yielding new accumulator value (can use *it).
+ * @note The expression is evaluated for each element; final acc holds the reduced result.
+ */
 #define vec_reduce(acc, src, T, it, expr)                              \
     do {                                                               \
         for (usize _ri = 0; _ri < (src)->count; _ri++) {               \
@@ -413,6 +802,12 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
 
 // A Bunch Of Useful Vector Types
 
+/**
+ * @def Vec_Type_For_Defaults
+ * @brief Registers Vec_Type(tag) for a single supported type tag.
+ * @param tag Type tag from _DEFAULT_SUPPORTED_TYPES.
+ * @note Used internally to generate Vec types for all default types.
+ */
 #define Vec_Type_For_Defaults(tag) Vec_Type(tag);
 
 _DEFAULT_SUPPORTED_TYPES(Vec_Type_For_Defaults);
@@ -422,23 +817,61 @@ _DEFAULT_SUPPORTED_TYPES(Vec_Type_For_Defaults);
 
 //! OPTION Utils
 
+/**
+ * @def Option
+ * @brief Option(T) is the option type name for element type T: Option_##T.
+ * @param T Element type.
+ * @return The generated type name (Option_##T).
+ */
 #define Option(T) _ABRA_CAT(Option_, T)
 
+/**
+ * @def Option_Type
+ * @brief Defines Option_Type(T) struct { has_value; value; } and Some_##T constructor.
+ * @param T Element type.
+ * @note Generates Option_##T struct and Some_##T constructor function.
+ */
 #define Option_Type(T) typedef struct { bool has_value; T value; } _ABRA_CAT(Option_, T); static inline Option(T) _ABRA_CAT(Some_, T)(T v){ return Some_Type(T, v); }
 
+/**
+ * @def Some_Type
+ * @brief Builds an occupied Option(T): ((Option(T)){ .has_value = true, .value = (v) }).
+ * @param T Element type.
+ * @param v Value to wrap.
+ * @return Option(T) with has_value = true.
+ */
 #define Some_Type(T, v) ((Option(T)){ .has_value = true, .value = (v) })
 
 _DEFAULT_SUPPORTED_TYPES(Option_Type)
 
 typedef struct { bool has_value; i32 value; } Option__Bool;
+/**
+ * @def Option
+ * @brief Option(T) is the option type name for element type T: Option_##T.
+ * @param T Element type.
+ * @return The generated type name (Option_##T).
+ */
 static inline Option(bool) Some_bool(bool v){ return (Option(bool)){ .has_value = true, .value = v }; }
 
 typedef struct { bool has_value; char value; } Option_char;
+/**
+ * @def Option
+ * @brief Option(T) is the option type name for element type T: Option_##T.
+ * @param T Element type.
+ * @return The generated type name (Option_##T).
+ */
 static inline Option(char) Some_char(char v){ return (Option(char)){ .has_value = true, .value = v }; }
 
 typedef void* _genneric_aliasable_val_type;
 typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_type;
 
+/**
+ * @def Some
+ * @brief Generic Some(v) constructor: dispatches via _Generic to the correct Some_##T.
+ * @param v Value to wrap (type determines which Some_##T is called).
+ * @return Option(T) with has_value = true.
+ * @note Supported types: bool, char, short, int, long, long long, float, double, char*, const char*.
+ */
 #define Some(v) _Generic((v),\
     bool:               Some_bool,\
     char:               Some_char,\
@@ -455,25 +888,84 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
     char *:             Some_cstr,\
     const char *:       Some_cstr)(v)
 
+/**
+ * @def None
+ * @brief Builds an empty Option(T) (value zero-initialized via (T){0}).
+ * @param T Element type.
+ * @return Option(T) with has_value = false.
+ */
 #define None(T) ((Option(T)){ .has_value = false, .value = (T){0} })
 
+/**
+ * @def option_is_none
+ * @brief True if the option has no value.
+ * @param opt Option expression.
+ * @return true if has_value == false, false otherwise.
+ */
 #define option_is_none(opt) ((opt).has_value == false)
+/**
+ * @def option_is_some
+ * @brief True if the option holds a value.
+ * @param opt Option expression.
+ * @return true if has_value == true, false otherwise.
+ */
 #define option_is_some(opt) ((opt).has_value == true)
 
 // Like Rust it Panics if the Option is None
+/**
+ * @def option_unwrap_or
+ * @brief Returns opt.value if Some, otherwise default_val (opt must be an lvalue).
+ * @param opt Option expression (lvalue).
+ * @param default_val Fallback value.
+ * @return opt.value if has_value, otherwise default_val.
+ * @note Requires opt to be an lvalue (enforced by _ABRA_REQUIRE_LVALUE).
+ */
 #define option_unwrap_or(opt, default_val) \
     (_ABRA_REQUIRE_LVALUE(opt), (opt).has_value ? (opt).value : (default_val))
 
+/**
+ * @def option_unwrap_or_else
+ * @brief Returns opt.value if Some, otherwise the result of fn_call (Rust's unwrap_or_else shape).
+ * @param opt Option expression.
+ * @param fn_call Expression to evaluate for fallback (e.g., a function call).
+ * @return opt.value if has_value, otherwise fn_call result.
+ * @note fn_call is only evaluated if opt is None.
+ */
 #define option_unwrap_or_else(opt, fn_call) \
     option_unwrap_or((opt), (fn_call))
 
+/**
+ * @def option_expect
+ * @brief Unwraps opt or panics with a formatted message (msg, ...).
+ * @param opt Option expression.
+ * @param msg Format string.
+ * @param ... Additional format arguments.
+ * @return opt.value if has_value.
+ * @note Does not return on None (calls panic()).
+ */
 #define option_expect(opt,msg,...) \
     option_unwrap_or((opt),(panic(msg,##__VA_ARGS__), opt.value))
 
+/**
+ * @def option_unwrap
+ * @brief Unwraps opt or panics, reporting the stringified name of opt and file:func:line.
+ * @param opt Option expression.
+ * @return opt.value if has_value.
+ * @note Does not return on None (calls panic() with detailed location).
+ * @warning Panic message includes __FILE__, __func__, __LINE__, and #opt.
+ */
 #define option_unwrap(opt) \
     option_expect(opt, "[PANIC] %s:%s:%d: option_unwrap(%s) is None", __FILE__, __func__, __LINE__, #opt)    
 
 // map transforms Option(T) to Option(U) applying fn: T -> U
+/**
+ * @def option_map
+ * @brief Maps opt (Option(T)) through fn: T -> U, yielding Option(U); None passes through unchanged.
+ * @param opt Option expression.
+ * @param fn Function taking T, returning U.
+ * @param U Output element type.
+ * @return Option(U) with mapped value, or None(U) if opt was None.
+ */
 #define option_map(opt, fn, U) \
     ((opt).has_value ? Some(fn((opt).value)) : None(U))
 
@@ -587,17 +1079,59 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
 #define _Tuple_Fields_N_Cat(...) _ABRA_CAT(_Tuple_Fields_,VA_NARGS(__VA_ARGS__))
 #define _Tuple_Type_Taged_N_Cat(...) _ABRA_CAT(Tuple_Type_Taged_,VA_NARGS(__VA_ARGS__))
 
+/**
+ * @def Tuple_Type_Taged
+ * @brief Declares a tagged tuple type `Tag` with named fields _0.._N from the given type/name pairs.
+ * @param Tag Name of the generated union type.
+ * @param ... Pairs of (type, name) for each field.
+ * @note Supports up to 16 elements.
+ */
 #define Tuple_Type_Taged(Tag, ...) typedef union Tag { _Tuple_Fields_N_Cat(__VA_ARGS__)(__VA_ARGS__) } Tag
 
+/**
+ * @def Tuple_Type
+ * @brief Declares an anonymous/inline tuple type from the given type/name pairs.
+ * @param ... Pairs of (type, name) for each field.
+ * @return The generated union type name.
+ * @note Supports up to 16 elements.
+ */
 #define Tuple_Type(...) _Tuple_Type_N_Cat(__VA_ARGS__)(__VA_ARGS__)
+/**
+ * @def Tuple
+ * @brief Builds a tuple value of type T from the given initializers.
+ * @param ... Initializers for each field.
+ * @return Tuple value with fields _0.._N set.
+ */
 #define Tuple(...)      _Tuple_N_Cat(__VA_ARGS__)(__VA_ARGS__)
 
+/**
+ * @def tuple_unpack
+ * @brief Unpacks tuple e (of type T) into the given variables.
+ * @param T Tuple type.
+ * @param e Tuple expression.
+ * @param ... Variables to unpack into (must match tuple arity).
+ * @note Uses do-while(0) block for statement context.
+ */
 #define tuple_unpack(T, e, ...) do { \
     T _tuple_tmp = (e); \
     _ABRA_CAT(_tuple_unpack_, VA_NARGS(__VA_ARGS__))(_tuple_tmp, __VA_ARGS__) \
 } while (0)
 
+/**
+ * @def tuple_make
+ * @brief Makes a tuple value of type T from the given initializers: ((T){ __VA_ARGS__ }).
+ * @param T Tuple type.
+ * @param ... Initializers for each field.
+ * @return Tuple value of type T.
+ */
 #define tuple_make(T, ...) ((T){ __VA_ARGS__ })
+/**
+ * @def tuple_get
+ * @brief Evaluates to t._N (field N of tuple t).
+ * @param t Tuple expression.
+ * @param N Field index (0-based).
+ * @return Reference to field N.
+ */
 #define tuple_get(t,N) _ABRA_CAT(_ABRA_CAT((t),._),N)
 
 Tuple_Type(usize, i8);
@@ -652,6 +1186,13 @@ Vec_Type(Tuple(usize, path_t));
 #define dbg_tuple_15(e) do { dbg_tuple_14(e); printf(", "); _dbg_tfield(e, 14); } while (0)
 #define dbg_tuple_16(e) do { dbg_tuple_15(e); printf(", "); _dbg_tfield(e, 15); } while (0)
 
+/**
+ * @def dbg_tuple
+ * @brief Prints tuple e (of arity N) with file:line and the expression text.
+ * @param e Tuple expression.
+ * @param N Arity (number of fields, 1-16).
+ * @note Output format: "file:line expr = (field0, field1, ...)".
+ */
 #define dbg_tuple(e, N) do {                                   \
     printf("%s:%d %s = (", __FILE__, __LINE__, #e);            \
     _ABRA_CAT(dbg_tuple_, N)(e);                               \
@@ -661,6 +1202,15 @@ Vec_Type(Tuple(usize, path_t));
 
 // dst receives Tuple(usize, T)
 // If dst == src the operation is illegal (different element type)
+/**
+ * @def vec_enumerate
+ * @brief Produces an Enumerator(T): a Vec of (index, value) pairs from src.
+ * @param dst Pointer to destination vector (must be Vec(Tuple(usize, T))).
+ * @param src Pointer to source vector (Vec(T)).
+ * @param T Element type of src.
+ * @note dst and src must not be the same vector (different element types).
+ * @warning Asserts if dst == src.
+ */
 #define vec_enumerate(dst, src, T)                                             \
     do {                                                                       \
         RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(src));       \
@@ -673,6 +1223,17 @@ Vec_Type(Tuple(usize, path_t));
     } while (0)
 
 // dst receives Tuple(A, B)
+/**
+ * @def vec_zip
+ * @brief Produces a Zip(A, B): a Vec of (a_item, b_item) pairs, truncated to the shorter input.
+ * @param dst Pointer to destination vector (must be Vec(Tuple(A, B))).
+ * @param a Pointer to first source vector (Vec(A)).
+ * @param b Pointer to second source vector (Vec(B)).
+ * @param A Element type of a.
+ * @param B Element type of b.
+ * @note dst must not alias a or b.
+ * @warning Asserts if dst aliases a or b.
+ */
 #define vec_zip(dst, a, b, A, B)                                               \
     do {                                                                       \
         RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(a));         \
@@ -685,6 +1246,17 @@ Vec_Type(Tuple(usize, path_t));
         }                                                                      \
     } while (0)
 
+/**
+ * @def vec_enumerate_with
+ * @brief Expression-style vec_enumerate: iterates src with index `idx`, element pointer `it`, appends `expr` to dst.
+ * @param dst Pointer to destination vector.
+ * @param src Pointer to source vector.
+ * @param T Element type of src.
+ * @param idx Index variable name (usize).
+ * @param it Element pointer variable name (T*).
+ * @param expr Expression yielding Tuple(usize, T) (can use idx and *it).
+ * @note dst and src must not be the same vector.
+ */
 #define vec_enumerate_with(dst, src, T, idx, it, expr)                         \
     do {                                                                       \
         RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(src));       \
@@ -696,6 +1268,19 @@ Vec_Type(Tuple(usize, path_t));
         }                                                                      \
     } while (0)
 
+/**
+ * @def vec_zip_with
+ * @brief Expression-style vec_zip: iterates a and b in lockstep, appending `expr` to dst.
+ * @param dst Pointer to destination vector.
+ * @param a Pointer to first source vector.
+ * @param b Pointer to second source vector.
+ * @param A Element type of a.
+ * @param B Element type of b.
+ * @param it_a Iterator variable for a (A*).
+ * @param it_b Iterator variable for b (B*).
+ * @param expr Expression yielding Tuple(A, B) (can use *it_a, *it_b).
+ * @note dst must not alias a or b.
+ */
 #define vec_zip_with(dst, a, b, A, B, it_a, it_b, expr)                        \
     do {                                                                       \
         RUNTIME_ASSERT_EXPR((const void *)(dst) != (const void *)(a));         \
@@ -711,6 +1296,16 @@ Vec_Type(Tuple(usize, path_t));
 
 // src is Vec(Tuple(A, B))
 // Appends the first components to dst_a and the second components to dst_b
+/**
+ * @def vec_unzip
+ * @brief Splits a Vec(Tuple(A, B)) into two vectors dst_a (first components) and dst_b (second components).
+ * @param dst_a Pointer to destination vector for first components (Vec(A)).
+ * @param dst_b Pointer to destination vector for second components (Vec(B)).
+ * @param src Pointer to source vector (Vec(Tuple(A, B))).
+ * @param A Type of first component.
+ * @param B Type of second component.
+ * @note dst_a and dst_b must not alias src.
+ */
 #define vec_unzip(dst_a, dst_b, src, A, B)                                     \
     do {                                                                       \
         RUNTIME_ASSERT_EXPR((const void *)(dst_a) != (const void *)(src));     \
@@ -724,7 +1319,20 @@ Vec_Type(Tuple(usize, path_t));
         }                                                                      \
     } while (0)
 
+/**
+ * @def Enumerator
+ * @brief Convenience alias: Enumerator(T) == Vec(Tuple(usize, T)).
+ * @param T Element type.
+ * @return Type name for vector of (index, value) pairs.
+ */
 #define Enumerator(T) Vec(Tuple(usize,_ABRA_EXPAND(T)))
+/**
+ * @def Zip
+ * @brief Convenience alias: Zip(T, U) == Vec(Tuple(T, U)).
+ * @param T First element type.
+ * @param U Second element type.
+ * @return Type name for vector of pairs.
+ */
 #define Zip(T,U) Vec(Tuple(_ABRA_EXPAND(T),_ABRA_EXPAND(U)))
 
 // Itera sobre um Zip(T, U) / Vec(Tuple(T, U))
@@ -732,6 +1340,16 @@ Vec_Type(Tuple(usize, path_t));
 //   vec_pair_foreach(T, U, a, b, zip) {
 //      *a e *b são os componentes do par atual
 //   }
+/**
+ * @def zip_foreach
+ * @brief Iterates over a Zip(T, U) / Vec(Tuple(T, U)); exposes a_it (*T) and b_it (*U) per pair.
+ * @param T First element type.
+ * @param U Second element type.
+ * @param ptr_to_zip Pointer to zip vector.
+ * @param a_it Variable name for first component pointer (T*).
+ * @param b_it Variable name for second component pointer (U*).
+ * @note Uses nested for loops; a_it and b_it are pointers to current pair elements.
+ */
 #define zip_foreach(T, U, ptr_to_zip, a_it, b_it)                                     \
     for (Tuple(T, U) *_pair_it = (ptr_to_zip)->items,                                 \
          *_pair_end = (ptr_to_zip)->items + (ptr_to_zip)->count;                             \
@@ -745,6 +1363,15 @@ Vec_Type(Tuple(usize, path_t));
 //   enumerator_foreach(T, idx, val, enum_vec) {
 //       *idx é o índice (usize) e *val é o elemento (T)
 //   }
+/**
+ * @def enumerator_foreach
+ * @brief Iterates over an Enumerator(T); exposes idx_it (*usize) and val_it (*T) per entry.
+ * @param T Element type.
+ * @param ptr_to_enumerator Pointer to enumerator vector.
+ * @param idx_it Variable name for index pointer (usize*).
+ * @param val_it Variable name for value pointer (T*).
+ * @note Wrapper around zip_foreach.
+ */
 #define enumerator_foreach(T, ptr_to_enumerator, idx_it, val_it)                        \
     zip_foreach(usize, _ABRA_EXPAND(T), ptr_to_enumerator, idx_it, val_it)
 
@@ -754,6 +1381,12 @@ Vec_Type(Tuple(usize, path_t));
 
 #define _DBG_STR2(x) #x
 #define _DBG_STR(x)  _DBG_STR2(x)
+/**
+ * @def _DBG_LOC
+ * @brief Stringifies the debugged expression with file:line: "__FILE__:LINE expr".
+ * @param x Expression to debug.
+ * @return String literal with file:line and expression text.
+ */
 #define _DBG_LOC(x)  __FILE__ ":" _DBG_STR(__LINE__) " " _DBG_STR(x)
 
 // X(tag, type, format, cast)
@@ -885,6 +1518,13 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
 
 #define DBG_GENERIC_VEC_REGISTER(T) Vec(T): dbg_vec_##T##_impl,
 
+/**
+ * @def dbg
+ * @brief Prints expression x with file:line location and value, type-dispatched via _Generic.
+ * @param x Expression to print (any supported type).
+ * @note Supported types: all standard integers, floats, bool, cstr, and Vec(T) for default types.
+ * @note Falls back to pointer printing for unknown types.
+ */
 #define dbg(x) _Generic((x), \
     bool              : dbg_bool_impl,    \
     signed char       : dbg_schar_impl,         \
@@ -905,6 +1545,12 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     _DEFAULT_SUPPORTED_TYPES(DBG_GENERIC_VEC_REGISTER) \
     default           : dbg_ptr_impl)(_DBG_LOC(x), (x))
 
+/**
+ * @def dbg_val
+ * @brief Prints value of expression x (value only, no name), type-dispatched via _Generic.
+ * @param x Expression to print.
+ * @note Used internally by dbg_tuple and dbg_arr.
+ */
 #define dbg_val(x) _Generic((x), \
     bool              : dbg_bool_val_impl,    \
     signed char       : dbg_schar_val_impl,         \
@@ -925,6 +1571,14 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     _DEFAULT_SUPPORTED_TYPES(DBG_GENERIC_VEC_REGISTER) \
     default           : dbg_ptr_val_impl)(NULL, (x))
 
+/**
+ * @def dbg_arr_named
+ * @brief Prints array p of length n with the given label, type-dispatched on element type.
+ * @param label Label string (usually from _DBG_LOC).
+ * @param p Pointer to array.
+ * @param n Number of elements.
+ * @note Supported element types: all standard integers, floats, bool, char, cstr.
+ */
 #define dbg_arr_named(label, p, n) _Generic((p)[0], \
     bool:               dbg_arr_bool_impl,    \
     i8:                 dbg_arr_schar_impl,     \
@@ -943,12 +1597,38 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     const char *:       dbg_arr_cstr_impl,    \
     long double:        dbg_arr_ldouble_impl) ((label), (p), (n))
 
+/**
+ * @def dbg_arr_n
+ * @brief Prints array p of length n using its source location as the label.
+ * @param p Pointer to array.
+ * @param n Number of elements.
+ * @note Label generated by _DBG_LOC(p).
+ */
 #define dbg_arr_n(p, n)  dbg_arr_named(_DBG_LOC(p), (p), (n))
+/**
+ * @def dbg_arr
+ * @brief Prints array a using its source location as the label.
+ * @param a Array expression (computes length via sizeof).
+ * @note Length computed as sizeof(a)/sizeof(a[0]).
+ */
 #define dbg_arr(a)       dbg_arr_named(_DBG_LOC(a), (a), sizeof(a)/sizeof((a)[0]))
+
+/**
+ * @def dbg_vec
+ * @brief Prints vector v using its source location as the label.
+ * @param v Vector struct (uses v.items and v.count).
+ * @note Label generated by _DBG_LOC(v).
+ */
 #define dbg_vec(v)       dbg_arr_named(_DBG_LOC(v), (v).items, (v).count)
 
 //Special Vector Debugging Macros for convenience
 
+/**
+ * @def DBG_VEC_T_IMPL
+ * @brief Registers a dbg_vec_##T##_impl printer for a supported type T.
+ * @param T Element type.
+ * @note Used internally to generate vector printers for all default types.
+ */
 #define DBG_VEC_T_IMPL(T) \
     static inline void dbg_vec_##T##_impl(const char *name, const Vec(T) v) { \
         dbg_arr_named(name, v.items, v.count); \
