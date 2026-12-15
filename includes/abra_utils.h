@@ -1,7 +1,7 @@
 /*
 AUTHORS      : Ataniel Segundo, Omar Khayyam Ravenhurst
-Last Updated : 11/12/2026
-Version      : 2.3.1
+Last Updated : 14/12/2026
+Version      : 2.5.0
 
 CHANGELOG:
     * 1.0.1
@@ -77,6 +77,10 @@ CHANGELOG:
           now has @brief, @param, @return, @note, @warning as appropriate
           describing its purpose, parameters, return values, constraints
           and thread-safety
+    * 2.5.0
+        - HASHMAP ADDED: Hashmap_Type / Hashmap_Type_With generators and
+          hashmap_new, _insert, _get, _get_entry, _contains, _remove, _reserve,
+          _len, _clear, _free, _foreach
 */
 
 #ifndef ABRA_UTILS_H
@@ -220,7 +224,7 @@ typedef char path_t[256];
     #define _ABRA_UTILS_SYSTEM_TYPE_ 32
 #endif
 
-#define _DEFAULT_SUPPORTED_TYPES(X) \
+#define _DEFAULT_SCALAR_TYPES(X) \
     X(i8)                \
     X(i16)               \
     X(i32)               \
@@ -233,8 +237,10 @@ typedef char path_t[256];
     X(f64)               \
     X(usize)             \
     X(isize)             \
-    X(cstr)              \
-    X(path_t)            \
+    X(cstr)              
+
+/// Every default type; path_t is an array so it is special-cased where values are copied.
+#define _DEFAULT_SUPPORTED_TYPES(X) _DEFAULT_SCALAR_TYPES(X) X(path_t)
              
 
 //! MACRO SPECIFIC UTILITY FUNCTIONS
@@ -296,6 +302,21 @@ typedef char path_t[256];
  * @note Triggers compile error if x is not an lvalue.
  */
 #define _ABRA_REQUIRE_LVALUE(x) ((void)sizeof(&(x)))
+
+/**
+ * @def Define_Type
+ * @brief AbraBell explicit static dispatch for header types
+ * @param Type, Constructor Vargs
+ */
+
+#define Define_Type(T,...) _ABRA_CAT(T,_Type)(__VA_ARGS__)
+
+/**
+ * @def Create an Taged Variant of Object/Functor Name
+ * @param Obj Object/Functor
+ * @note returns Obj##_Taged
+ */
+#define Taged(Obj) _ABRA_CAT(Obj,_Taged) 
 
 //? MACRO SPECIFIC UTILITY FUNCTIONS
 
@@ -415,7 +436,7 @@ static inline void _abra_assert_fail(const char *file, int line, const char *con
 
 // do {fprintln(stderr,fmt,##__VA_ARGS__); exit(EXIT_FAILURE);} while(0)
 
-static inline _abra_panic_impl(const char *file, int line, const char *msg, ...){
+static inline void *_abra_panic_impl(const char *file, int line, const char *msg, ...){
     va_list ap;
     va_start(ap, msg);
         vsnprintf(_TODO_TEMP_BUF, _TODO_TEMP_BUF_SIZE, msg, ap);
@@ -601,6 +622,14 @@ static inline i64 get_file_size(const char *file_path){
  */
 #define Vec_Type(T) \
     typedef struct { usize count; usize capacity; T *items; } _ABRA_CAT(Vec_,T)
+
+/**
+ * @def Vec_Taged_Type
+ * @brief Declares a Vec(T) union type with an custom item field name
+ * @param Tag of Vec, T Element type.
+ */
+#define Vec_Taged_Type(Tag, T) \
+    typedef struct { usize count; usize capacity; T *items; } Tag
 
 /**
  * @def Vec
@@ -810,10 +839,396 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
  */
 #define Vec_Type_For_Defaults(tag) Vec_Type(tag);
 
+
+//! STRING UTILS
+
+/**
+ * @struct String
+ * @brief Dynamic string type backed by Vec(char).
+ * @note Uses Vec(char) internally for storage management.
+ *       Additional fields can be added in the future without breaking ABI.
+ */
+Vec_Type(char); ///< Vec(char) must exist before String uses it
+
+typedef struct {
+    Vec(char) vec;  ///< Internal vector storage
+} String;
+
+Vec_Type(String); ///< needed by String_split_impl
+
+/**
+ * @def String_new(var)
+ * @brief Declares and zero-initializes a String variable.
+ * @param var Variable name.
+ * @note Initializes the internal Vec(char) to zero.
+ */
+#define String_new(var) String var = {0}
+
+/**
+ * @def String_free(s)
+ * @brief Frees the String's storage and resets to zero.
+ * @param s Pointer to String.
+ */
+#define String_free(s) do { vec_free(&(s)->vec); (s)->vec = (Vec(char)){0}; } while (0)
+
+/**
+ * @def String_from_cstr(cstr)
+ * @brief Creates a String from a null-terminated C string.
+ * @param cstr Null-terminated C string (must not be NULL).
+ * @return String containing a copy of the C string (without the null terminator).
+ * @note The returned String owns its memory and must be freed with String_free().
+ * @warning Does not copy the null terminator; length equals strlen(cstr).
+ */
+#define String_from_cstr(cstr) String_from_cstr_impl(cstr)
+
+/**
+ * @brief Internal implementation of String_from_cstr.
+ * @param cstr Null-terminated C string.
+ * @return String copy of the input.
+ */
+static inline String String_from_cstr_impl(const char *cstr){
+    String s = {0};
+    if (cstr == NULL) return s;
+    usize len = strlen(cstr);
+    vec_reserve(&s.vec, len);
+    memcpy(s.vec.items, cstr, len);
+    s.vec.count = len;
+    return s;
+}
+
+/**
+ * @def String_push(s, ch)
+ * @brief Appends a single character to the String.
+ * @param s Pointer to String.
+ * @param ch Character to append.
+ * @note Grows the string geometrically if needed.
+ */
+#define String_push(s, ch) vec_append(&(s)->vec, ch)
+
+/**
+ * @def String_append(s, cstr)
+ * @brief Appends a C string to the String.
+ * @param s Pointer to String.
+ * @param cstr Null-terminated C string to append.
+ * @note Appends all characters except the null terminator.
+ */
+#define String_append(s, cstr) String_append_impl(s, cstr)
+
+/**
+ * @brief Internal implementation of String_append.
+ * @param s Pointer to String.
+ * @param cstr Null-terminated C string to append.
+ */
+static inline void String_append_impl(String *s, const char *cstr){
+    if (cstr == NULL) return;
+    usize len = strlen(cstr);
+    if (len == 0) return;
+    vec_reserve(&s->vec, s->vec.count + len);
+    memcpy(s->vec.items + s->vec.count, cstr, len);
+    s->vec.count += len;
+}
+
+/**
+ * @def String_append_char(s, ch, n)
+ * @brief Appends a character repeated n times to the String.
+ * @param s Pointer to String.
+ * @param ch Character to repeat.
+ * @param n Number of repetitions.
+ */
+#define String_append_char(s, ch, n) String_append_char_impl(s, ch, n)
+
+/**
+ * @brief Internal implementation of String_append_char.
+ * @param s Pointer to String.
+ * @param ch Character to repeat.
+ * @param n Number of repetitions.
+ */
+static inline void String_append_char_impl(String *s, char ch, usize n){
+    if (n == 0) return;
+    vec_reserve(&s->vec, s->vec.count + n);
+    for (usize i = 0; i < n; i++) {
+        s->vec.items[s->vec.count++] = ch;
+    }
+}
+
+/**
+ * @def String_clear(s)
+ * @brief Clears the String content (sets count to 0, keeps capacity).
+ * @param s Pointer to String.
+ * @note Does not free memory; use String_free() to release storage.
+ */
+#define String_clear(s) ((s)->vec.count = 0)
+
+/**
+ * @def String_len(s)
+ * @brief Returns the length of the String (number of characters).
+ * @param s Pointer to String.
+ * @return Length as usize.
+ */
+#define String_len(s) ((s)->vec.count)
+
+/**
+ * @def String_capacity(s)
+ * @brief Returns the current capacity of the String.
+ * @param s Pointer to String.
+ * @return Capacity as usize.
+ */
+#define String_capacity(s) ((s)->vec.capacity)
+
+/**
+ * @def String_as_cstr(s)
+ * @brief Returns a null-terminated C string view of the String.
+ * @param s Pointer to String.
+ * @return Pointer to the internal buffer (null-terminated).
+ * @note The String ensures there's space for a null terminator at s->vec.items[s->vec.count].
+ *       The returned pointer is valid until the next mutating operation on the String.
+ * @warning Modifying the String may reallocate and invalidate the pointer.
+ */
+#define String_as_cstr(s) String_cstr_impl(s)
+
+/**
+ * @brief Ensures null-termination and returns internal buffer.
+ * @param s Pointer to String.
+ * @return Pointer to internal buffer.
+ */
+static inline char *String_cstr_impl(String *s){
+    if (s->vec.capacity > s->vec.count) {
+        s->vec.items[s->vec.count] = '\0';
+    } else {
+        vec_reserve(&s->vec, s->vec.count + 1);
+        s->vec.items[s->vec.count] = '\0';
+    }
+    return s->vec.items;
+}
+
+/**
+ * @def String_clone(dst, src)
+ * @brief Clones src into dst (deep copy).
+ * @param dst Pointer to destination String (will be cleared first).
+ * @param src Pointer to source String.
+ * @note If dst == src, does nothing.
+ */
+#define String_clone(dst, src) String_clone_impl(dst, src)
+
+/**
+ * @brief Internal implementation of String_clone.
+ * @param dst Destination String.
+ * @param src Source String.
+ */
+static inline void String_clone_impl(String *dst, const String *src){
+    if (dst == src) return;
+    String_clear(dst);
+    if (src->vec.count == 0) return;
+    vec_reserve(&dst->vec, src->vec.count);
+    memcpy(dst->vec.items, src->vec.items, src->vec.count);
+    dst->vec.count = src->vec.count;
+}
+
+/**
+ * @def String_equal(a, b)
+ * @brief Compares two Strings for equality.
+ * @param a Pointer to first String.
+ * @param b Pointer to second String.
+ * @return true if equal, false otherwise.
+ */
+#define String_equal(a, b) String_equal_impl(a, b)
+
+/**
+ * @brief Internal implementation of String_equal.
+ * @param a First String.
+ * @param b Second String.
+ * @return true if equal, false otherwise.
+ */
+static inline bool String_equal_impl(const String *a, const String *b){
+    if (a->vec.count != b->vec.count) return false;
+    return memcmp(a->vec.items, b->vec.items, a->vec.count) == 0;
+}
+
+/**
+ * @def String_starts_with(s, prefix)
+ * @brief Checks if String starts with the given prefix.
+ * @param s Pointer to String.
+ * @param prefix Null-terminated C string prefix.
+ * @return true if s starts with prefix, false otherwise.
+ */
+#define String_starts_with(s, prefix) String_starts_with_impl(s, prefix)
+
+/**
+ * @brief Internal implementation of String_starts_with.
+ * @param s String.
+ * @param prefix C string prefix.
+ * @return true if s starts with prefix.
+ */
+static inline bool String_starts_with_impl(const String *s, const char *prefix){
+    if (prefix == NULL) return false;
+    usize plen = strlen(prefix);
+    if (plen > s->vec.count) return false;
+    return memcmp(s->vec.items, prefix, plen) == 0;
+}
+
+/**
+ * @def String_ends_with(s, suffix)
+ * @brief Checks if String ends with the given suffix.
+ * @param s Pointer to String.
+ * @param suffix Null-terminated C string suffix.
+ * @return true if s ends with suffix, false otherwise.
+ */
+#define String_ends_with(s, suffix) String_ends_with_impl(s, suffix)
+
+/**
+ * @brief Internal implementation of String_ends_with.
+ * @param s String.
+ * @param suffix C string suffix.
+ * @return true if s ends with suffix.
+ */
+static inline bool String_ends_with_impl(const String *s, const char *suffix){
+    if (suffix == NULL) return false;
+    usize slen = strlen(suffix);
+    if (slen > s->vec.count) return false;
+    return memcmp(s->vec.items + s->vec.count - slen, suffix, slen) == 0;
+}
+
+/**
+ * @def String_find(s, substr)
+ * @brief Finds the first occurrence of substr in s.
+ * @param s Pointer to String.
+ * @param substr Null-terminated C string to find.
+ * @return Index of first occurrence, or (usize)-1 if not found.
+ */
+#define String_find(s, substr) String_find_impl(s, substr)
+
+/**
+ * @brief Internal implementation of String_find.
+ * @param s String.
+ * @param substr C string to find.
+ * @return Index or (usize)-1.
+ */
+static inline usize String_find_impl(const String *s, const char *substr){
+    if (substr == NULL) return (usize)-1;
+    usize slen = strlen(substr);
+    if (slen == 0) return 0;
+    if (slen > s->vec.count) return (usize)-1;
+    for (usize i = 0; i <= s->vec.count - slen; i++) {
+        if (memcmp(s->vec.items + i, substr, slen) == 0) return i;
+    }
+    return (usize)-1;
+}
+
+/**
+ * @def String_substring(dst, src, start, len)
+ * @brief Extracts a substring from src into dst.
+ * @param dst Destination String (cleared first).
+ * @param src Source String.
+ * @param start Start index (inclusive).
+ * @param len Length of substring.
+ * @note If start + len > src->count, extracts up to end.
+ */
+#define String_substring(dst, src, start, len) String_substring_impl(dst, src, start, len)
+
+/**
+ * @brief Internal implementation of String_substring.
+ * @param dst Destination.
+ * @param src Source.
+ * @param start Start index.
+ * @param len Length.
+ */
+static inline void String_substring_impl(String *dst, const String *src, usize start, usize len){
+    String_clear(dst);
+    if (start >= src->vec.count) return;
+    usize max_len = src->vec.count - start;
+    if (len > max_len) len = max_len;
+    if (len == 0) return;
+    vec_reserve(&dst->vec, len);
+    memcpy(dst->vec.items, src->vec.items + start, len);
+    dst->vec.count = len;
+}
+
+/**
+ * @def String_split(s, delim, parts)
+ * @brief Splits String s by delimiter delim, appending parts to parts vector.
+ * @param s String to split.
+ * @param delim Null-terminated delimiter string.
+ * @param parts Pointer to Vec(String) to receive parts.
+ * @note Empty parts are included. parts must be initialized.
+ */
+#define String_split(s, delim, parts) String_split_impl(s, delim, parts)
+
+/**
+ * @brief Internal implementation of String_split.
+ * @param s String to split.
+ * @param delim Delimiter string.
+ * @param parts Vec(String) to receive parts.
+ */
+static inline void String_split_impl(const String *s, const char *delim, Vec(String) *parts){
+    if (delim == NULL || delim[0] == '\0') return;
+    usize dlen = strlen(delim);
+    usize start = 0;
+    while (start < s->vec.count) {
+        usize found = (usize)-1;
+        for (usize i = start; i <= s->vec.count - dlen; i++) {
+            if (memcmp(s->vec.items + i, delim, dlen) == 0) {
+                found = i;
+                break;
+            }
+        }
+        String part = {0};
+        if (found == (usize)-1) {
+            String_substring_impl(&part, s, start, s->vec.count - start);
+            vec_append(parts, part);
+            break;
+        } else {
+            String_substring_impl(&part, s, start, found - start);
+            vec_append(parts, part);
+            start = found + dlen;
+        }
+    }
+}
+
+/**
+ * @def String_trim(s)
+ * @brief Removes whitespace characters from both ends of the String (in-place).
+ * @param s Pointer to String.
+ * @note Whitespace includes space, tab, newline, carriage return, vertical tab, form feed.
+ * @note Modifies the String in-place; no allocation occurs.
+ */
+#define String_trim(s) String_trim_impl(s)
+
+/**
+ * @brief Internal implementation of String_trim.
+ * @param s Pointer to String.
+ */
+static inline void String_trim_impl(String *s){
+    if (s->vec.count == 0) return;
+    usize start = 0;
+    usize end = s->vec.count;
+    // Trim left
+    while (start < end && (s->vec.items[start] == ' ' || s->vec.items[start] == '\t' ||
+                           s->vec.items[start] == '\n' || s->vec.items[start] == '\r' ||
+                           s->vec.items[start] == '\v' || s->vec.items[start] == '\f')) {
+        start++;
+    }
+    // Trim right
+    while (end > start && (s->vec.items[end - 1] == ' ' || s->vec.items[end - 1] == '\t' ||
+                           s->vec.items[end - 1] == '\n' || s->vec.items[end - 1] == '\r' ||
+                           s->vec.items[end - 1] == '\v' || s->vec.items[end - 1] == '\f')) {
+        end--;
+    }
+    // Shift content if needed
+    if (start > 0) {
+        usize new_len = end - start;
+        memmove(s->vec.items, s->vec.items + start, new_len);
+        s->vec.count = new_len;
+    } else {
+        s->vec.count = end;
+    }
+}
+
+//? STRING UTILS
+
+
 _DEFAULT_SUPPORTED_TYPES(Vec_Type_For_Defaults);
 
 //? VEC UTILS
-
 
 //! OPTION Utils
 
@@ -842,7 +1257,17 @@ _DEFAULT_SUPPORTED_TYPES(Vec_Type_For_Defaults);
  */
 #define Some_Type(T, v) ((Option(T)){ .has_value = true, .value = (v) })
 
-_DEFAULT_SUPPORTED_TYPES(Option_Type)
+_DEFAULT_SCALAR_TYPES(Option_Type)
+
+/* path_t is char[256]: an array cannot be initialised from a pointer (MSVC C4047),
+   so Option_path_t gets a hand-written constructor that copies the bytes. */
+typedef struct { bool has_value; path_t value; } Option_path_t;
+static inline Option_path_t Some_path_t(const char *v){
+    Option_path_t o = {0};
+    o.has_value = true;
+    if (v) { strncpy(o.value, v, sizeof o.value - 1); }
+    return o;
+}
 
 typedef struct { bool has_value; i32 value; } Option__Bool;
 /**
@@ -969,6 +1394,8 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
 #define option_map(opt, fn, U) \
     ((opt).has_value ? Some(fn((opt).value)) : None(U))
 
+
+
 //! TUPLE UTILS
 
 #define _Tuple_Salt(Tag,Salt) _ABRA_CAT(Tag,Salt)
@@ -1075,18 +1502,16 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
 #define _Tuple_N_Cat(...) _ABRA_CAT(_Tuple_,VA_NARGS(__VA_ARGS__))
 #define _Tuple_Type_N_Cat(...) _ABRA_CAT(_Tuple_Type_,VA_NARGS(__VA_ARGS__))
 
-#define _Tuple_Fields_Half_N_Args(n) (n/2)
 #define _Tuple_Fields_N_Cat(...) _ABRA_CAT(_Tuple_Fields_,VA_NARGS(__VA_ARGS__))
-#define _Tuple_Type_Taged_N_Cat(...) _ABRA_CAT(Tuple_Type_Taged_,VA_NARGS(__VA_ARGS__))
 
 /**
- * @def Tuple_Type_Taged
+ * @def Tuple_Taged_Type
  * @brief Declares a tagged tuple type `Tag` with named fields _0.._N from the given type/name pairs.
  * @param Tag Name of the generated union type.
  * @param ... Pairs of (type, name) for each field.
  * @note Supports up to 16 elements.
  */
-#define Tuple_Type_Taged(Tag, ...) typedef union Tag { _Tuple_Fields_N_Cat(__VA_ARGS__)(__VA_ARGS__) } Tag
+#define Tuple_Taged_Type(Tag, ...) typedef union Tag { _Tuple_Fields_N_Cat(__VA_ARGS__)(__VA_ARGS__) } Tag
 
 /**
  * @def Tuple_Type
@@ -1132,7 +1557,7 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
  * @param N Field index (0-based).
  * @return Reference to field N.
  */
-#define tuple_get(t,N) _ABRA_CAT(_ABRA_CAT((t),._),N)
+#define tuple_get(t,N) ((t)._ABRA_CAT(_,N))
 
 Tuple_Type(usize, i8);
 Tuple_Type(usize, i16);
@@ -1163,6 +1588,18 @@ Vec_Type(Tuple(usize, usize));
 Vec_Type(Tuple(usize, isize));
 Vec_Type(Tuple(usize, cstr));
 Vec_Type(Tuple(usize, path_t));
+
+// Manual registration for String type (not in _DEFAULT_SUPPORTED_TYPES)
+// Vec_Type(String) is declared right after String.
+Option_Type(String);
+Tuple_Type(usize, String);
+Vec_Type(Tuple(usize, String));
+
+// Also register char which is needed for String internals
+// Vec_Type(char) is declared before String.
+// Option_char / Some_char are already defined manually in the Option section.
+Tuple_Type(usize, char);
+Vec_Type(Tuple(usize, char));
 
 #define _dbg_tfield(e, idx) do {                   \
     printf("_" #idx " = ");                        \
@@ -1376,6 +1813,334 @@ Vec_Type(Tuple(usize, path_t));
     zip_foreach(usize, _ABRA_EXPAND(T), ptr_to_enumerator, idx_it, val_it)
 
 //? TUPLE UTILS
+
+//! HASHMAP UTILS
+
+/**
+ * @def HASHMAP_INIT_CAP
+ * @brief Slot count of the first allocation.
+ * @warning Must be a power of two, at least 4.
+ */
+#ifndef HASHMAP_INIT_CAP
+    #define HASHMAP_INIT_CAP 16
+#endif
+
+#if defined(__GNUC__)
+    #define _ABRA_UNUSED __attribute__((unused))
+#else
+    #define _ABRA_UNUSED
+#endif
+
+// HASHING AND EQUALITY
+
+/*
+ * SipHash-2-4, adapted from the reference C implementation (CC0):
+ * Copyright (c) 2012-2021 Jean-Philippe Aumasson <jeanphilippe.aumasson@gmail.com>
+ * Copyright (c) 2012-2014 Daniel J. Bernstein <djb@cr.yp.to>
+ * https://github.com/veorq/SipHash
+ */
+#define _ABRA_ROTL64(x, b) (((x) << (b)) | ((x) >> (64 - (b))))
+
+#define _ABRA_SIPROUND                                                             \
+    do {                                                                           \
+        v0 += v1; v1 = _ABRA_ROTL64(v1, 13); v1 ^= v0; v0 = _ABRA_ROTL64(v0, 32);  \
+        v2 += v3; v3 = _ABRA_ROTL64(v3, 16); v3 ^= v2;                             \
+        v0 += v3; v3 = _ABRA_ROTL64(v3, 21); v3 ^= v0;                             \
+        v2 += v1; v1 = _ABRA_ROTL64(v1, 17); v1 ^= v2; v2 = _ABRA_ROTL64(v2, 32);  \
+    } while (0)
+
+// Byte-wise little-endian access: no alignment or host endianness assumptions.
+static inline u64 _abra_load_le64(const u8 *p){
+    u64 x = 0;
+    for (int i = 0; i < 8; i++) x |= (u64)p[i] << (8 * i);
+    return x;
+}
+static inline void _abra_store_le64(u8 *p, u64 x){
+    for (int i = 0; i < 8; i++) p[i] = (u8)(x >> (8 * i));
+}
+
+/**
+ * @brief SipHash-2-4 with the reference signature.
+ * @param in     Input bytes (may be NULL if inlen == 0).
+ * @param inlen  Input length.
+ * @param k      16-byte secret key.
+ * @param out    Receives outlen bytes.
+ * @param outlen 8 or 16 (asserted).
+ * @return 0.
+ */
+static inline int abra_siphash(const void *in, const usize inlen, const void *k,
+                               u8 *out, const usize outlen){
+    const u8 *ni = (const u8 *)in;
+    const u8 *kk = (const u8 *)k;
+    RUNTIME_ASSERT_EXPR(outlen == 8 || outlen == 16);
+
+    u64 k0 = _abra_load_le64(kk);
+    u64 k1 = _abra_load_le64(kk + 8);
+    u64 v0 = 0x736f6d6570736575ULL ^ k0;
+    u64 v1 = 0x646f72616e646f6dULL ^ k1;
+    u64 v2 = 0x6c7967656e657261ULL ^ k0;
+    u64 v3 = 0x7465646279746573ULL ^ k1;
+    if (outlen == 16) v1 ^= 0xee;
+
+    usize full = inlen - (inlen % 8);
+    for (usize off = 0; off < full; off += 8) {
+        u64 m = _abra_load_le64(ni + off);
+        v3 ^= m;
+        _ABRA_SIPROUND; _ABRA_SIPROUND;
+        v0 ^= m;
+    }
+
+    u64 b = (u64)inlen << 56;
+    for (usize i = full; i < inlen; i++) b |= (u64)ni[i] << (8 * (i - full));
+    v3 ^= b;
+    _ABRA_SIPROUND; _ABRA_SIPROUND;
+    v0 ^= b;
+
+    v2 ^= (outlen == 16) ? 0xee : 0xff;
+    _ABRA_SIPROUND; _ABRA_SIPROUND; _ABRA_SIPROUND; _ABRA_SIPROUND;
+    _abra_store_le64(out, v0 ^ v1 ^ v2 ^ v3);
+
+    if (outlen == 16) {
+        v1 ^= 0xdd;
+        _ABRA_SIPROUND; _ABRA_SIPROUND; _ABRA_SIPROUND; _ABRA_SIPROUND;
+        _abra_store_le64(out + 8, v0 ^ v1 ^ v2 ^ v3);
+    }
+    return 0;
+}
+
+// Key used by the hashmap. All zeros until abra_hash_set_key is called.
+static u8 _abra_hash_key[16];
+
+/**
+ * @brief Sets the 16-byte SipHash key. Use random bytes to resist hash flooding.
+ * @warning Call before the first insert: changing the key breaks non-empty maps.
+ * @warning The key is per translation unit (static): a map shared between .c
+ *          files needs the same key set in each of them.
+ */
+static inline void abra_hash_set_key(const u8 key[16]){
+    memcpy(_abra_hash_key, key, sizeof _abra_hash_key);
+}
+
+/**
+ * @brief SipHash-2-4 of n bytes under the library key. Usable in custom hash functions.
+ */
+static inline u64 abra_hash_bytes(const void *p, usize n){
+    u8 out[8];
+    abra_siphash(p, n, _abra_hash_key, out, sizeof out);
+    return _abra_load_le64(out);
+}
+
+static inline u64 _abra_hash_u64_value(u64 x){
+    u8 b[8];
+    _abra_store_le64(b, x);
+    return abra_hash_bytes(b, sizeof b);
+}
+
+#define _ABRA_HASH_INTEGRAL(T)                                                 \
+    static inline u64  _ABRA_CAT(_abra_hash_, T)(T v)    { return _abra_hash_u64_value((u64)v); } \
+    static inline bool _ABRA_CAT(_abra_eq_, T)(T a, T b) { return a == b; }
+
+_ABRA_HASH_INTEGRAL(i8)    _ABRA_HASH_INTEGRAL(i16)   _ABRA_HASH_INTEGRAL(i32)
+_ABRA_HASH_INTEGRAL(i64)   _ABRA_HASH_INTEGRAL(u8)    _ABRA_HASH_INTEGRAL(u16)
+_ABRA_HASH_INTEGRAL(u32)   _ABRA_HASH_INTEGRAL(u64)   _ABRA_HASH_INTEGRAL(usize)
+_ABRA_HASH_INTEGRAL(isize) _ABRA_HASH_INTEGRAL(char)  _ABRA_HASH_INTEGRAL(bool)
+
+// Floats: -0.0 and 0.0 are one key, and every NaN is one key (so it can be found again).
+#define _ABRA_HASH_FLOAT(T)                                                    \
+    static inline u64 _ABRA_CAT(_abra_hash_, T)(T v){                          \
+        f64 d = (f64)v;                                                        \
+        u64 bits;                                                              \
+        if (d != d) return _abra_hash_u64_value(0x7ff8000000000000ULL);        \
+        if (d == 0.0) d = 0.0;                                                 \
+        memcpy(&bits, &d, sizeof bits);                                        \
+        return _abra_hash_u64_value(bits);                                     \
+    }                                                                          \
+    static inline bool _ABRA_CAT(_abra_eq_, T)(T a, T b){                      \
+        return a == b || (a != a && b != b);                                   \
+    }
+
+_ABRA_HASH_FLOAT(f32)
+_ABRA_HASH_FLOAT(f64)
+
+// cstr is hashed and compared by contents; NULL is its own key.
+static inline u64 _abra_hash_cstr(const char *s){
+    return s ? abra_hash_bytes(s, strlen(s)) : 0;
+}
+static inline bool _abra_eq_cstr(const char *a, const char *b){
+    return (a && b) ? strcmp(a, b) == 0 : a == b;
+}
+static inline u64 _abra_hash_String(String s){
+    return abra_hash_bytes(s.vec.items, s.vec.count);
+}
+static inline bool _abra_eq_String(String a, String b){
+    return a.vec.count == b.vec.count &&
+           (a.vec.count == 0 || memcmp(a.vec.items, b.vec.items, a.vec.count) == 0);
+}
+
+/**
+ * @def Hashmap
+ * @brief Type name of the map from K to V: Hashmap_##K##_##V.
+ */
+#define Hashmap(K,V) _ABRA_CAT(_ABRA_CAT(Hashmap,_ABRA_CAT(_,K)),_ABRA_CAT(_,V))
+
+/** @brief Entry type name (fields key, value). */
+#define Hashmap_Entry(K,V) _Hashmap_Entry(K,V)
+#define _Hashmap_Entry(K,V) _ABRA_CAT(Hashmap(K,V), _Entry)
+#define _Hashmap_Fn(K,V,op) _ABRA_CAT(Hashmap(K,V), _##op)
+
+/**
+ * @def Hashmap_Type_With
+ * @brief Declares Hashmap(K,V) using custom hashing, e.g. for struct keys.
+ * @param K Key type (single identifier).
+ * @param V Value type (single identifier with a declared Option(V)).
+ * @param hash_fn u64 hash_fn(K key)
+ * @param eq_fn   bool eq_fn(K a, K b); equal keys must have equal hashes.
+ */
+#define Hashmap_Type_With(K, V, hash_fn, eq_fn)                                       \
+    typedef struct { u64 hash; bool used; K key; V value; } _Hashmap_Entry(K,V);      \
+    typedef struct {                                                                  \
+        usize count; usize capacity; _Hashmap_Entry(K,V) *slots;                      \
+    } Hashmap(K,V);                                                                   \
+                                                                                      \
+    /* Slot holding key, or the empty slot where it belongs. capacity must be > 0. */ \
+    static inline _ABRA_UNUSED usize _Hashmap_Fn(K,V,probe)(const Hashmap(K,V) *m, K key, u64 h){  \
+        usize mask = m->capacity - 1;                                                 \
+        usize i = (usize)h & mask;                                                    \
+        while (m->slots[i].used &&                                                    \
+               !(m->slots[i].hash == h && eq_fn(m->slots[i].key, key)))               \
+            i = (i + 1) & mask;                                                       \
+        return i;                                                                     \
+    }                                                                                 \
+                                                                                      \
+    static inline _ABRA_UNUSED void _Hashmap_Fn(K,V,reserve)(Hashmap(K,V) *m, usize needed){       \
+        usize cap = m->capacity ? m->capacity : HASHMAP_INIT_CAP;                     \
+        while (needed > cap / 4 * 3) {                                                \
+            if (cap > SIZE_MAX / 2) panic("[CRITICAL] Hashmap capacity overflow");    \
+            cap *= 2;                                                                 \
+        }                                                                             \
+        if (needed == 0 || cap == m->capacity) return;                                \
+        Hashmap(K,V) grown = { m->count, cap, NULL };                                 \
+        grown.slots = (_Hashmap_Entry(K,V) *)calloc(cap, sizeof *grown.slots);        \
+        if (grown.slots == NULL) panic("[CRITICAL] No More Memory");                  \
+        for (usize i = 0; i < m->capacity; i++) {                                     \
+            if (!m->slots[i].used) continue;                                          \
+            usize j = (usize)m->slots[i].hash & (cap - 1);                            \
+            while (grown.slots[j].used) j = (j + 1) & (cap - 1);                      \
+            grown.slots[j] = m->slots[i];                                             \
+        }                                                                             \
+        free(m->slots);                                                               \
+        *m = grown;                                                                   \
+    }                                                                                 \
+                                                                                      \
+    static inline _ABRA_UNUSED _Hashmap_Entry(K,V) *_Hashmap_Fn(K,V,get_entry)(                    \
+            const Hashmap(K,V) *m, K key){                                            \
+        if (m->count == 0) return NULL;                                               \
+        usize i = _Hashmap_Fn(K,V,probe)(m, key, hash_fn(key));                       \
+        return m->slots[i].used ? &m->slots[i] : NULL;                                \
+    }                                                                                 \
+                                                                                      \
+    static inline _ABRA_UNUSED Option(V) _Hashmap_Fn(K,V,get)(const Hashmap(K,V) *m, K key){      \
+        _Hashmap_Entry(K,V) *e = _Hashmap_Fn(K,V,get_entry)(m, key);                  \
+        if (e == NULL) return (Option(V)){ .has_value = false };                      \
+        return Some_Type(V, e->value);                                                \
+    }                                                                                 \
+                                                                                      \
+    static inline _ABRA_UNUSED Option(V) _Hashmap_Fn(K,V,insert)(Hashmap(K,V) *m, K key, V value){ \
+        u64 h = hash_fn(key);                                                         \
+        if (m->capacity) {                                                            \
+            usize i = _Hashmap_Fn(K,V,probe)(m, key, h);                              \
+            if (m->slots[i].used) { /* replace value, keep the original key */        \
+                Option(V) old = Some_Type(V, m->slots[i].value);                      \
+                m->slots[i].value = value;                                            \
+                return old;                                                           \
+            }                                                                         \
+        }                                                                             \
+        _Hashmap_Fn(K,V,reserve)(m, m->count + 1);                                    \
+        usize i = _Hashmap_Fn(K,V,probe)(m, key, h);                                  \
+        m->slots[i].hash  = h;                                                        \
+        m->slots[i].used  = true;                                                     \
+        m->slots[i].key   = key;                                                      \
+        m->slots[i].value = value;                                                    \
+        m->count++;                                                                   \
+        return (Option(V)){ .has_value = false };                                     \
+    }                                                                                 \
+                                                                                      \
+    static inline _ABRA_UNUSED Option(V) _Hashmap_Fn(K,V,remove)(Hashmap(K,V) *m, K key){          \
+        _Hashmap_Entry(K,V) *e = _Hashmap_Fn(K,V,get_entry)(m, key);                  \
+        if (e == NULL) return (Option(V)){ .has_value = false };                      \
+        Option(V) old = Some_Type(V, e->value);                                       \
+        usize mask = m->capacity - 1;                                                 \
+        usize hole = (usize)(e - m->slots);                                           \
+        /* Shift back later entries of the cluster whose probe path crosses hole. */  \
+        for (usize j = (hole + 1) & mask; m->slots[j].used; j = (j + 1) & mask) {     \
+            usize home = (usize)m->slots[j].hash & mask;                              \
+            if (((j - home) & mask) >= ((j - hole) & mask)) {                         \
+                m->slots[hole] = m->slots[j];                                         \
+                hole = j;                                                             \
+            }                                                                         \
+        }                                                                             \
+        m->slots[hole].used = false;                                                  \
+        m->count--;                                                                   \
+        return old;                                                                   \
+    }                                                                                 \
+    typedef Hashmap(K,V) Hashmap(K,V) /* consumes the trailing semicolon */
+
+/**
+ * @def Hashmap_Type
+ * @brief Declares Hashmap(K,V) for a built-in key type. Use once per (K,V), at file scope.
+ */
+#define Hashmap_Type(K,V) \
+    Hashmap_Type_With(K, V, _ABRA_CAT(_abra_hash_, K), _ABRA_CAT(_abra_eq_, K))
+
+/** @brief Declares a zero-initialized (valid, unallocated) map named var. */
+#define hashmap_new(var, K, V) Hashmap(K,V) var = {0}
+
+/** @brief Inserts or replaces. Returns Option(V): the previous value, or None if the key is new. */
+#define hashmap_insert(K, V, m, key, value) _Hashmap_Fn(K,V,insert)((m), (key), (value))
+
+/** @brief Returns Option(V) with a copy of the value, or None. */
+#define hashmap_get(K, V, m, key) _Hashmap_Fn(K,V,get)((m), (key))
+
+/** @brief Returns the entry (fields key, value) or NULL. Do not modify key.
+ *  @warning Invalidated by the next insert of a new key, remove, reserve or free. */
+#define hashmap_get_entry(K, V, m, key) _Hashmap_Fn(K,V,get_entry)((m), (key))
+
+/** @brief True if key is present. */
+#define hashmap_contains(K, V, m, key) (hashmap_get_entry(K, V, m, key) != NULL)
+
+/** @brief Removes key. Returns Option(V): the removed value, or None. */
+#define hashmap_remove(K, V, m, key) _Hashmap_Fn(K,V,remove)((m), (key))
+
+/** @brief Makes room for n entries in total without further rehashing. */
+#define hashmap_reserve(K, V, m, n) _Hashmap_Fn(K,V,reserve)((m), (n))
+
+/** @brief Number of entries. */
+#define hashmap_len(m) ((m)->count)
+
+/** @brief Removes every entry, keeping the allocation. */
+#define hashmap_clear(m)                                                       \
+    do {                                                                       \
+        if ((m)->capacity) memset((m)->slots, 0, (m)->capacity * sizeof *(m)->slots); \
+        (m)->count = 0;                                                        \
+    } while (0)
+
+/** @brief Frees the table and resets the map to its empty state. */
+#define hashmap_free(m) do { free((m)->slots); (m)->slots = NULL;              \
+                             (m)->count = (m)->capacity = 0; } while (0)
+
+/**
+ * @def hashmap_foreach
+ * @brief Iterates in unspecified order; k_it is a const K*, v_it is a V*.
+ * @note break and continue behave as in a plain for loop.
+ * @warning Do not insert new keys or remove keys inside the body. m is evaluated repeatedly.
+ */
+#define hashmap_foreach(K, V, m, k_it, v_it)                                          \
+    for (usize _hi = 0, _hbrk = 0; !_hbrk && _hi < (m)->capacity; _hi++)              \
+        if (!(m)->slots[_hi].used) {} else                                            \
+            for (const K *k_it = (_hbrk = 1, &(m)->slots[_hi].key); k_it; k_it = NULL) \
+                for (V *v_it = &(m)->slots[_hi].value; v_it; v_it = NULL, _hbrk = 0)
+
+//? HASHMAP UTILS
 
 //! DBG UTILS
 
