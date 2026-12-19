@@ -1,7 +1,7 @@
 /*
 AUTHORS      : Ataniel Segundo, Omar Khayyam Ravenhurst
 Last Updated : 14/12/2026
-Version      : 2.5.0
+Version      : 4.0.0
 
 CHANGELOG:
     * 1.0.1
@@ -81,6 +81,15 @@ CHANGELOG:
         - HASHMAP ADDED: Hashmap_Type / Hashmap_Type_With generators and
           hashmap_new, _insert, _get, _get_entry, _contains, _remove, _reserve,
           _len, _clear, _free, _foreach
+    * 3.0.0
+        - API CHANGED:
+            option_map(opt, fn, U) -> option_map(opt, U, fn)
+    * 4.0.0
+        - API CHANGED:
+            vec_foreach(T, it, vec) -> vec_foreach(T, vec, it)
+        - FEATURE ADDED
+            vec_enumerate_foreach(T, vec, idx, it)
+            vec_zip_foreach(A, B, vec_a, vec_b, a_it, b_it)
 */
 
 #ifndef ABRA_UTILS_H
@@ -525,6 +534,14 @@ static inline i64 get_file_size(const char *file_path){
 #define vec_last(vec)      ((vec)->items[(vec)->count - 1])
 
 /**
+ * @def vec_len
+ * @brief Get the lenght of the vector.
+ * @param vec Pointer to the vector struct.
+ * @return usize with the vector lenght.
+ */
+#define vec_len(vec) ((vec)->count)
+
+/**
  * @def vec_append
  * @brief Appends a single item to the vector, reserving storage if necessary.
  * @param vec Pointer to the vector struct.
@@ -658,7 +675,7 @@ static inline i64 get_file_size(const char *file_path){
  * @param vec Vector expression.
  * @note it is a T* pointing to the current element.
  */
-#define vec_foreach(T, it, vec) for (T* it = (vec)->items; it < (vec)->items + (vec)->count; it++)
+#define vec_foreach(T, vec, it) for (T* it = (vec)->items; it < (vec)->items + (vec)->count; it++)
 
 
 // Can be used as an lvalue; e.g : vec_get(&vec,i) = elem;
@@ -685,6 +702,7 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
  */
 #define vec_get(vec, i) \
     ((vec)->items[ _abra_check_idx((usize)(i), (vec)->count, __FILE__, __LINE__) ])
+
 
 // If dst == src the map is done in place; otherwise results are
 // APPENDED to dst (set dst.count = 0 first to replace its contents).
@@ -720,15 +738,15 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
  * @note If dst == src, operates in-place; otherwise appends to dst.
  * @warning dst and src must be same element type.
  */
-#define vec_map_ptr(dst, src, fn)                                          \
-    do {                                                                   \
-        usize _mn   = (src)->count;                                        \
-        bool  _same = (const void *)(dst) == (const void *)(src);          \
-        if (!_same) vec_reserve((dst), (dst)->count + _mn);                \
-        for (usize _mi = 0; _mi < _mn; _mi++) {                            \
-            if (_same) (dst)->items[_mi] = fn(&(src)->items[_mi]);         \
+#define vec_map_ptr(dst, src, fn)                                             \
+    do {                                                                      \
+        usize _mn   = (src)->count;                                           \
+        bool  _same = (const void *)(dst) == (const void *)(src);             \
+        if (!_same) vec_reserve((dst), (dst)->count + _mn);                   \
+        for (usize _mi = 0; _mi < _mn; _mi++) {                               \
+            if (_same) (dst)->items[_mi] = fn(&(src)->items[_mi]);            \
             else       (dst)->items[(dst)->count++] = fn(&(src)->items[_mi]); \
-        }                                                                  \
+        }                                                                     \
     } while (0)
 
 /**
@@ -827,6 +845,51 @@ static inline usize _abra_check_idx(usize i, usize count, const char *file, int 
             T *it = &(src)->items[_ri];                                \
             (acc) = (expr);                                            \
         }                                                              \
+    } while (0)
+
+/**
+ * @def vec_apply
+ * @brief Apply fn to vec elements by value.
+ * @param vec Pointer to vector .
+ * @param fn Function taking a T; its return value, if any, is ignored.
+ */
+#define vec_apply(vec, fn)                                  \
+    do {                                                    \
+        for (usize _ai = 0; _ai < (vec)->count; _ai++)      \
+            fn((vec)->items[_ai]);                          \
+    } while (0)
+
+/**
+ * @def vec_apply_ptr
+ * @brief Apply fn to vec elements by pointer.
+ * @param vec Pointer to vector .
+ * @param fn Function taking a T*; its return value, if any, is ignored.
+ */
+#define vec_apply_ptr(vec, fn)                              \
+    do {                                                    \
+        for (usize _ai = 0; _ai < (vec)->count; _ai++)      \
+            fn(&(vec)->items[_ai]);                         \
+    } while (0)
+
+/**
+ * @def vec_apply_with
+ * @brief Runs a statement once per element of vec.
+ * @param vec Pointer to the vector struct.
+ * @param T Element type of vec.
+ * @param it Iterator variable name (T*).
+ * @param stmt Statement/expression executed for each element; can use `it` and `*it`.
+ * @note Counterpart of vec_map_with for operations that do not produce a result.
+ * @note For multiple statements, wrap them in braces: `{ a; b; }`.
+ * @note A top-level comma in `stmt` is split by the preprocessor into extra macro arguments; wrap such expressions in parentheses.
+ * @warning Do not append to or free vec inside `stmt`: reallocation invalidates `it` and changes `count` during iteration.
+ * @warning `break` and `continue` act on the internal loop; `continue` skips to the next element, `break` ends the iteration early.
+ */
+#define vec_apply_with(vec, T, it, stmt)                    \
+    do {                                                    \
+        for (usize _ai = 0; _ai < (vec)->count; _ai++) {    \
+            T *it = &(vec)->items[_ai];                     \
+            stmt;                                           \
+        }                                                   \
     } while (0)
 
 // A Bunch Of Useful Vector Types
@@ -1156,7 +1219,7 @@ static inline void String_substring_impl(String *dst, const String *src, usize s
 /**
  * @brief Internal implementation of String_split.
  * @param s String to split.
- * @param delim Delimiter string.
+ * @param delim Delimiter cstring.
  * @param parts Vec(String) to receive parts.
  */
 static inline void String_split_impl(const String *s, const char *delim, Vec(String) *parts){
@@ -1387,14 +1450,12 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
  * @def option_map
  * @brief Maps opt (Option(T)) through fn: T -> U, yielding Option(U); None passes through unchanged.
  * @param opt Option expression.
- * @param fn Function taking T, returning U.
  * @param U Output element type.
+ * @param fn Function taking T, returning U.
  * @return Option(U) with mapped value, or None(U) if opt was None.
  */
-#define option_map(opt, fn, U) \
+#define option_map(opt, U, fn) \
     ((opt).has_value ? Some(fn((opt).value)) : None(U))
-
-
 
 //! TUPLE UTILS
 
@@ -1503,6 +1564,8 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
 #define _Tuple_Type_N_Cat(...) _ABRA_CAT(_Tuple_Type_,VA_NARGS(__VA_ARGS__))
 
 #define _Tuple_Fields_N_Cat(...) _ABRA_CAT(_Tuple_Fields_,VA_NARGS(__VA_ARGS__))
+
+#define Field(a,b) a,b
 
 /**
  * @def Tuple_Taged_Type
@@ -1757,6 +1820,18 @@ Vec_Type(Tuple(usize, char));
     } while (0)
 
 /**
+ * @def vec_pop
+ * @brief Removes the last element from a vector and returns it wrapped in @c Some, or @c None if the vector is empty.
+ * @param vec Pointer to the vector.
+ * @param T Type of the element to pop.
+ * @return The last element of the vector, or @c None if the vector is empty.
+ * @note Behavior is undefined if @c vec is not a valid initialized vector or if @c vec->count is inconsistent with the actual storage.
+ */
+#define vec_pop(vec,T) ((vec)->count > 0 ? ((vec)->count = (vec)->count - 1, Some((vec)->items[(vec)->count])) : None(T))
+
+#define vec_remove_unordered(vec, index) (&vec_last(vec))
+
+/**
  * @def Enumerator
  * @brief Convenience alias: Enumerator(T) == Vec(Tuple(usize, T)).
  * @param T Element type.
@@ -1812,6 +1887,43 @@ Vec_Type(Tuple(usize, char));
 #define enumerator_foreach(T, ptr_to_enumerator, idx_it, val_it)                        \
     zip_foreach(usize, _ABRA_EXPAND(T), ptr_to_enumerator, idx_it, val_it)
 
+/**
+ * @def vec_enumerate_foreach
+ * @brief Iterates over a Vec(T), exposing the index and a pointer to each element. No Enumerator vector is built.
+ * @param T Element type of vec.
+ * @param vec Pointer to the vector struct.
+ * @param idx Index variable name.
+ * @param it Element pointer variable name (T*).
+ * @note `break` and `continue` behave as in a plain for loop.
+ * @note Unlike enumerator_foreach, this works directly on a Vec(T) and allocates nothing.
+ */    
+#define vec_enumerate_foreach(T, vec, idx, it)                                   \
+    for (usize idx = 0, _ebrk = 0; !_ebrk && idx < (vec)->count; idx++)          \
+        for (T *it = (_ebrk = 1, &(vec)->items[idx]); it; it = NULL, _ebrk = 0)
+    
+/**
+ * @def vec_zip_foreach
+ * @brief Iterates two vectors in lockstep, exposing a pointer to the current element of each. No Zip vector is built.
+ * @param A Element type of vec_a.
+ * @param B Element type of vec_b.
+ * @param vec_a Pointer to the first vector struct.
+ * @param vec_b Pointer to the second vector struct.
+ * @param a_it Variable name for the element pointer of vec_a (declared as A*).
+ * @param b_it Variable name for the element pointer of vec_b (declared as B*).
+ * @note Stops at the end of the shorter vector, like vec_zip.
+ * @note `break` and `continue` behave as in a plain for loop.
+ * @note Unlike zip_foreach, this works directly on two Vec and allocates nothing.
+ * @note The length is computed once, when the loop starts.
+ * @warning Do not append to or free either vector inside the body: reallocation invalidates the pointers.
+ */
+#define vec_zip_foreach(A, B, vec_a, vec_b, a_it, b_it)                                  \
+    for (usize _zi = 0,                                                                  \
+               _zn = ((vec_a)->count < (vec_b)->count ? (vec_a)->count : (vec_b)->count),\
+               _zbrk = 0;                                                                \
+         !_zbrk && _zi < _zn; _zi++)                                                     \
+        for (A *a_it = (_zbrk = 1, &(vec_a)->items[_zi]); a_it; a_it = NULL)             \
+            for (B *b_it = &(vec_b)->items[_zi]; b_it; b_it = NULL, _zbrk = 0)
+        
 //? TUPLE UTILS
 
 //! HASHMAP UTILS
@@ -2281,6 +2393,20 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     printf("] (len=%zu)\n", n);
 }
 
+static inline void dbg_arr_string_impl(const char *name, String* p, usize n){
+    printf("%s = [\n", name);
+    for (usize i = 0; i < n; i++){
+        printf("  [%zu] \"",i);
+        if (String_len(&p[i]) == 0){
+            printf("(none)");
+        } else {
+            dbg_print_escaped(String_as_cstr(&p[i]));
+        }
+        printf("\"\n");
+    }
+    printf("] (len=%zu)\n", n);
+}
+
 #define DBG_GENERIC_VEC_REGISTER(T) Vec(T): dbg_vec_##T##_impl,
 
 /**
@@ -2360,6 +2486,7 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
     double:             dbg_arr_f64_impl,     \
     char *:             dbg_arr_cstr_impl,    \
     const char *:       dbg_arr_cstr_impl,    \
+    String:             dbg_arr_string_impl,  \
     long double:        dbg_arr_ldouble_impl) ((label), (p), (n))
 
 /**
@@ -2402,6 +2529,5 @@ static inline void dbg_arr_cstr_impl(const char *name, const void *p, usize n) {
 _DEFAULT_SUPPORTED_TYPES(DBG_VEC_T_IMPL)
 
 //? DBG UTILS
-
 
 #endif // ABRA_UTILS_H

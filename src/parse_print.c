@@ -6,112 +6,98 @@
 
 #include "abra_args.h"
 
-//TODO: Use Dynamic Array Instead of Fixed Size Array
-static char CSV_LINE_BUFFER[1024 * 1024];
+Define_Type(Taged(Vec),RawLinesCSV,String);
+Define_Type(Taged(Vec),SplitedCSV,Vec(String));
 
-typedef struct {
-    usize count;
-    usize capacity;
-    cstr* items;
-} RowsCSV;
+Define_Type(Tuple,cstr,cstr,cstr,cstr);
+Define_Type(Tuple,u64,cstr);
+
+Define_Type(Tuple,usize,Vec(String));
 
 int main(int argc, char** argv){
     ArgList args = args_init(argc,argv);
-    
-    
+        
     path_t csv_path    = {0};
     path_t output_path = {0};
     
-    bool res = parse_nth_arg(&args,1,ARG_TYPE_PATH,&csv_path);
+    bool res     = parse_nth_arg(&args,1,ARG_TYPE_PATH,&csv_path);
+    bool verbose = parse_flag_bool(&args,"--verbose");
+    
     if (!res) panic("[ERROR] Input CSV dont provided");
     
-    bool verbose =  parse_flag_bool(&args,"--verbose");
-
     //1. Check if file exist
     FILE* csv_descriptor = fopen(csv_path,"r");
     if (!csv_descriptor) panic("[ERROR] Cant open CSV: %s",csv_path);
     
     //2. Reading the CSV
-    RowsCSV csv = {0};
-    char* _line_readed = NULL; 
-    while (
-        (_line_readed = fgets(CSV_LINE_BUFFER,sizeof(CSV_LINE_BUFFER),csv_descriptor))
-        != NULL
-    )
+    RawLinesCSV raw_csv   = {0};
+    while (feof(csv_descriptor) == 0)
     {
-        size_t len = strlen(_line_readed);
-        char* heap_line = calloc(len+1,sizeof(char));
-        int count = snprintf(heap_line,len+1,"%s",_line_readed);
-        if (count < (len)) panic("[ERROR] Writed %d of %d, when writing: \"%s\"",count,(len+1),_line_readed);
-        vec_append(&csv,heap_line);
+        String _temp_string  = {0};
+        bool row_end_reached = false;
+        while (!row_end_reached)
+        {
+            char _temp_char = fgetc(csv_descriptor);
+            row_end_reached = (_temp_char == '\n' || _temp_char == EOF);
+            if (!row_end_reached)
+                String_append_char(&_temp_string,_temp_char,1);
+        }
+        vec_append(&raw_csv,_temp_string);            
     }
     
-
     //3. File Info Part
     if (verbose){
         i64 file_size = get_file_size(csv_path);
 
+        Tuple(u64, cstr) units[] = {
+            { gb_to_bytes(1), "Gb"    },
+            { mb_to_bytes(1), "Mb"    },
+            { kb_to_bytes(1), "Kb"    },
+            { 1,              "Bytes" },
+        };
+
         double h_readable_size = (double)file_size;
-        char* size_suffix = "Gb";
-        if (h_readable_size >= gb_to_bytes(1)){
-            h_readable_size = h_readable_size / gb_to_bytes(1) ;
-        } else if (h_readable_size >= mb_to_bytes(1)){
-            size_suffix = "Mb";
-            h_readable_size = h_readable_size / mb_to_bytes(1);
-        } else if (h_readable_size >= kb_to_bytes(1)){
-            size_suffix = "Kb";
-            h_readable_size = h_readable_size / kb_to_bytes(1);
-        } else {
-            size_suffix = "Bytes";
+        cstr   size_suffix     = "Bytes";
+
+        for (usize i = 0; i < sizeof(units)/sizeof(*units); i++){
+            u64 div; cstr sfx;
+            tuple_unpack(Tuple(u64, cstr), units[i], div, sfx);
+            if (file_size >=  div){
+                h_readable_size = (double)file_size / (double)div;
+                size_suffix     = sfx;
+                break;
+            }
         }
 
         println("[INFO] CSV Path: %s",csv_path);
-        println("[INFO] CSV Line Count: %d",csv.count);
+        println("[INFO] CSV Line Count: %d",vec_len(&raw_csv));
         println("[INFO] CSV File Size: %.1lf %s",h_readable_size,size_suffix);
     }
 
-    dbg_vec(csv);
+    dbg_vec(raw_csv);
+
+    //4. Raw Csv -> Splited by ',' Csv
+    SplitedCSV splited_csv = {0};
+    
+    vec_foreach(String,&raw_csv, str){
+        Vec(String) _temp_split_parts = {0};
+        String_split(str,",",&_temp_split_parts);
+        vec_append(&splited_csv,_temp_split_parts);
+    }
+    
+
+    //5. Removing White Spaces from the data
+    vec_foreach(Vec(String),&splited_csv, row){
+        vec_apply_ptr(row,String_trim);
+    }
+    
+    vec_enumerate_foreach(Vec(String),&splited_csv,idx,row){
+        (idx == 0 
+            ? printf("Row %d: \n\t",idx+1) 
+            : printf("\nRow %d: \n\t",idx+1)
+        );
+        dbg_vec(*row);
+    }
 
     fclose(csv_descriptor);
-}   
-
-/*
-
-int main(int argc, char** argv){
-    ArgList args = args_init(argc,argv);
-    
-    println("Program Name: %s", args.prog_name);
-    
-    path_t csv_path = {0};
-    path_t output_path   = "dumped_parse_print.csv";
-    bool verbose    = false;
-
-    println("Csv Before: %s", csv_path);
-
-    if (parse_nth_arg(&args,1,ARG_TYPE_PATH,&csv_path)){
-        println("Csv After: %s", csv_path);
-    } else {
-        println("NO ARGS AVAILABLE");
-    }
-
-    if (parse_nth_arg(&args,2,ARG_TYPE_PATH,&csv_path)){
-        println("Csv After: %s", csv_path);
-    } else {
-        println("NO ARGS AVAILABLE");
-    }
-
-    if (verbose = parse_flag_bool(&args,"--verbose")){
-        println("Verbose Enabled : %d",verbose);
-    } else {
-        println("Verbose Disabled: %d",verbose);
-    }
-
-    if (parse_flag_arg(&args,"--output",ARG_TYPE_PATH,&output_path)){
-        println("Output Path: %s",output_path);
-    } else {
-        println("Output Path: %s",output_path);
-    }
-   
-}
-
-*/
+}  
