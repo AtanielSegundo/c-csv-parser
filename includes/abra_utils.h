@@ -541,6 +541,9 @@ static inline i64 get_file_size(const char *file_path){
  */
 #define vec_len(vec) ((vec)->count)
 
+// SLICES ARE VIEW ONLY, SO 0 CAPACITY
+#define vec_slice(T,vec,start,end) (RUNTIME_ASSERT((start >= 0) && (start < (vec)->count)), (T){.count = ((end) - (start)), .capacity = 0, .items = (vec)->items + (start)})
+
 /**
  * @def vec_append
  * @brief Appends a single item to the vector, reserving storage if necessary.
@@ -553,6 +556,15 @@ static inline i64 get_file_size(const char *file_path){
     do {                                               \
         vec_reserve((vec), (vec)->count + 1);          \
         (vec)->items[(vec)->count++] = (item);         \
+    } while (0)
+
+#define vec_extend(dst_vec,src_vec)                    \
+    do {                                               \
+        if ((src_vec)->count != 0){                    \
+            vec_reserve((dst_vec), (dst_vec)->count + (src_vec)->count);  \
+            memcpy((dst_vec)->items + (dst_vec)->count, (src_vec)->items, (src_vec)->count * sizeof(*(dst_vec)->items)); \
+            (dst_vec)->count += (src_vec)->count;                                                                  \
+        } \
     } while (0)
 
 /**
@@ -573,6 +585,8 @@ static inline i64 get_file_size(const char *file_path){
             (vec)->count += _n;                                                        \
         }                                                                              \
     } while (0)
+
+#define vec_extend_n(dst_vec,src_vec, n) vec_append_n(dst_vec,(src_vec)->items,n)
 
 // Intervalo [start, end) com passo. Aceita passo negativo.
 // start, end e step são reavaliados a cada iteração: passe constantes
@@ -655,17 +669,19 @@ static inline i64 get_file_size(const char *file_path){
  * @return The generated type name (Vec_##T).
  */
 #define Vec(T) _ABRA_CAT(Vec_, T)
+//TODO: Review this for improvments in the futures
+#define Slice(T) Vec(T)
 
-/**
- * @def vec_new
- * @brief Declares a struct type vec_##var and a zero-initialized instance named var of element type T.
- * @param var Variable name (used to generate unique struct type name).
- * @param T Element type.
- * @note Creates a struct type vec_##var and an instance var = {0}.
- */
-#define vec_new(var,T) \
-    struct vec_##var { usize count; usize capacity; T *items; }; \
-    struct vec_##var var = {0}
+// /**
+//  * @def vec_new
+//  * @brief Declares a struct type vec_##var and a zero-initialized instance named var of element type T.
+//  * @param var Variable name (used to generate unique struct type name).
+//  * @param T Element type.
+//  * @note Creates a struct type vec_##var and an instance var = {0}.
+//  */
+// #define vec_new(var,T) \
+//     struct vec_##var { usize count; usize capacity; T *items; }; \
+//     struct vec_##var var = {0}
 
 /**
  * @def vec_foreach
@@ -928,6 +944,14 @@ Vec_Type(String); ///< needed by String_split_impl
 #define String_new(var) String var = {0}
 
 /**
+ * @def String_len(s)
+ * @brief Returns the length of the String (number of characters).
+ * @param s Pointer to String.
+ * @return Length as usize.
+ */
+#define String_len(s) ((s)->vec.count)
+
+/**
  * @def String_free(s)
  * @brief Frees the String's storage and resets to zero.
  * @param s Pointer to String.
@@ -991,6 +1015,16 @@ static inline void String_append_impl(String *s, const char *cstr){
     s->vec.count += len;
 }
 
+#define String_concat(dst_s,src_s) String_concat_impl(dst_s, src_s)
+
+static inline void String_concat_impl(String* dst_s, String* src_s){
+    usize len = String_len(src_s);
+    if (len == 0) return;
+    vec_reserve(&dst_s->vec, dst_s->vec.count + len);
+    memcpy(dst_s->vec.items + dst_s->vec.count, src_s->vec.items, len);
+    dst_s->vec.count += len;
+}
+
 /**
  * @def String_append_char(s, ch, n)
  * @brief Appends a character repeated n times to the String.
@@ -1021,14 +1055,6 @@ static inline void String_append_char_impl(String *s, char ch, usize n){
  * @note Does not free memory; use String_free() to release storage.
  */
 #define String_clear(s) ((s)->vec.count = 0)
-
-/**
- * @def String_len(s)
- * @brief Returns the length of the String (number of characters).
- * @param s Pointer to String.
- * @return Length as usize.
- */
-#define String_len(s) ((s)->vec.count)
 
 /**
  * @def String_capacity(s)
