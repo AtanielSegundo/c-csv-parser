@@ -1,7 +1,7 @@
 /*
 AUTHORS      : Ataniel Segundo, Omar Khayyam Ravenhurst
-Last Updated : 14/12/2026
-Version      : 4.0.0
+Last Updated : 25/12/2026
+Version      : 4.1.0
 
 CHANGELOG:
     * 1.0.1
@@ -90,6 +90,12 @@ CHANGELOG:
         - FEATURE ADDED
             vec_enumerate_foreach(T, vec, idx, it)
             vec_zip_foreach(A, B, vec_a, vec_b, a_it, b_it)
+    * 4.1.0
+        - FEATURE ADDED
+            String_from_fmt(fmt, ...)
+        - ABSTRACTION RESULT ADDED
+            Result(T,E) , Result_Type(T, E)
+            Ok(T, E, v) , Err(T, E, e)
 */
 
 #ifndef ABRA_UTILS_H
@@ -983,6 +989,28 @@ static inline String String_from_cstr_impl(const char *cstr){
     return s;
 }
 
+static inline String String_from_fmt_impl(const char *fmt, ...){
+    String s = {0};
+    va_list ap;
+
+    // (vsnprintf with NULL returns length needed)
+    va_start(ap, fmt);
+        usize len = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (len == 0) 
+        return s;
+
+    // +1 for the '\0' usage in String_as_cstr
+    vec_reserve(&s.vec, len + 1);          
+    va_start(ap, fmt);
+        vsnprintf(s.vec.items, len + 1, fmt, ap);
+    va_end(ap);
+    
+    s.vec.count = len;
+    return s;
+}
+#define String_from_fmt(fmt, ...) String_from_fmt_impl(fmt, ##__VA_ARGS__)
+
 /**
  * @def String_push(s, ch)
  * @brief Appends a single character to the String.
@@ -1482,6 +1510,21 @@ typedef struct { bool has_value; void* value; } Option__genneric_aliasable_val_t
  */
 #define option_map(opt, U, fn) \
     ((opt).has_value ? Some(fn((opt).value)) : None(U))
+
+//? OPTION UTILS
+
+//! RESULT UTILS
+
+#define Result(T, E) _ABRA_CAT(_ABRA_CAT(Result_, T), _ABRA_CAT(_, E))
+
+#define Result_Type(T, E) \
+      typedef struct { bool is_ok; union { T ok; E err; };} Result(T, E)
+
+#define  Ok(T, E, v) ((Result(T,E)){ .is_ok = true , .ok  = (v) })
+#define Err(T, E, e) ((Result(T,E)){ .is_ok = false, .err = (e) })
+
+//? RESULT UTILS
+
 
 //! TUPLE UTILS
 

@@ -6,7 +6,6 @@ Version      : 0.3.0
 
 */
 
-
 #ifndef ABRA_ARGS_H
 
 #define ABRA_ARGS_H
@@ -106,8 +105,8 @@ bool parse_nth_arg(ArgList* list,size_t n,arg_type_t t,void* dst){
     parse_arg_flag(&list,"--a",ARG_INTEGER,&a) => false ... a <- a
 */ 
 
-int get_flag_value_idx(ArgList* list,const char* flag){
-    int flag_arg_val_idx = -1;
+size_t get_flag_value_idx(ArgList* list,const char* flag){
+    size_t flag_arg_val_idx = -1;
     for (size_t i = 0; i < list->count; i++)
     {
         if (strcmp(list->items[i],flag) == 0){
@@ -119,7 +118,7 @@ int get_flag_value_idx(ArgList* list,const char* flag){
 }
 
 bool parse_flag_arg(ArgList* list,const char* flag,arg_type_t t,void* dst){
-    int flag_arg_val_idx = get_flag_value_idx(list,flag);
+    size_t flag_arg_val_idx = get_flag_value_idx(list,flag);
     
     if (flag_arg_val_idx > 0){
         char* s = list->items[flag_arg_val_idx];
@@ -133,7 +132,7 @@ bool parse_flag_arg(ArgList* list,const char* flag,arg_type_t t,void* dst){
 }
 
 bool parse_flag_bool(ArgList* list,const char* flag){
-    int flag_arg_val_idx = get_flag_value_idx(list,flag);
+    size_t flag_arg_val_idx = get_flag_value_idx(list,flag);
     
     if (flag_arg_val_idx > 0){
         char* s = list->items[flag_arg_val_idx];
